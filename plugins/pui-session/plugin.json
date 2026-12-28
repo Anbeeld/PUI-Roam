@@ -1,0 +1,5 @@
+{
+  "name":"pui.session","version":"0.1.0","title":"Session titles",
+  "description":"First-prompt titles and bounded recall of compacted history.",
+  "requires":["pi.harness","pi.sessions"]
+}

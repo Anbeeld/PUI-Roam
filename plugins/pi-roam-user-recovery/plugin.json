@@ -1,0 +1,9 @@
+{
+  "$schema": "https://pi.dev/schemas/pi-roam-plugin.schema.json",
+  "name": "pi-roam-user-recovery",
+  "version": "1.0.0",
+  "title": "Account recovery",
+  "description": "Owners can issue single-use sign-in links to existing non-owners.",
+  "icon": "key",
+  "requires": ["pi.sign-in", "pi.things", "pi.chrome"]
+}

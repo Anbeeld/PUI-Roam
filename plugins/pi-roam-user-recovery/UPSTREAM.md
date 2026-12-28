@@ -1,0 +1,1 @@
+Vendored from `plugin/` in `pi-roam-user-recovery` 1.0.0 at commit `d40c49445762ced1f6b4e05bc517112477b2ec58`. The runtime, documentation and tests are unchanged. See [LICENSE](LICENSE) for the MIT terms from the upstream repository root.

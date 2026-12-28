@@ -1,0 +1,9 @@
+{
+  "$schema": "https://pi.dev/schemas/pi-roam-plugin.schema.json",
+  "name": "pui.files",
+  "version": "1.0.0",
+  "title": "File search",
+  "description": "Bounded directory listing and text search in the current workspace.",
+  "icon": "search",
+  "requires": ["pi.harness"]
+}

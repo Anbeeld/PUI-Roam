@@ -1,0 +1,5 @@
+{
+  "name":"pui.agents", "version":"1.0.0", "title":"Delegation",
+  "description":"Role-scoped Roam subagents, routing and background admission.",
+  "icon":"group", "requires":["pi.subagents"]
+}

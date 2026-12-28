@@ -1,0 +1,5 @@
+{
+  "name": "pui.research", "title": "Research", "version": "1.0.0",
+  "description": "Anonymous search, HTTP retrieval and isolated browser automation.",
+  "icon": "search", "requires": ["pi.harness"]
+}

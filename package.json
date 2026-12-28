@@ -1,0 +1,30 @@
+{
+  "name": "pui-roam",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "setup": "node scripts/roam.js setup",
+    "start": "node scripts/roam.js start",
+    "restart": "node scripts/roam.js restart",
+    "login": "node scripts/roam.js login",
+    "doctor": "node scripts/roam.js doctor",
+    "stop": "node scripts/roam.js stop",
+    "update": "node scripts/roam.js update",
+    "rollback": "node scripts/roam.js rollback",
+    "remove": "node scripts/roam.js remove",
+    "install:standalone": "node scripts/roam.js install:standalone",
+    "uninstall:standalone": "node scripts/roam.js uninstall:standalone",
+    "autostart:enable": "node scripts/roam.js autostart:enable",
+    "autostart:disable": "node scripts/roam.js autostart:disable",
+    "generate:icons": "node scripts/generate-icons.js",
+    "check:icons": "node scripts/generate-icons.js --check",
+    "test": "node --disable-warning=ExperimentalWarning --import @earendil-works/pi-roam/v1/testing/register --test \"tests/*.test.{js,ts}\" \"plugins/*/test/*.test.{js,ts}\""
+  },
+  "dependencies": {
+    "@earendil-works/pi-roam": "1.12.0",
+    "@playwright/mcp": "0.0.88",
+    "node": "26.15.1",
+    "pi-web-access": "0.49.0"
+  }
+}

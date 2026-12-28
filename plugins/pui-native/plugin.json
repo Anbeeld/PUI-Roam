@@ -1,0 +1,8 @@
+{
+  "name": "pui.native",
+  "title": "Sessions and peer controls",
+  "icon": "forum",
+  "description": "Explicit peer task requests, model and effort creation, and authorized peer session reading.",
+  "version": "1.0.0",
+  "requires": ["pi.agent-to-agent", "pi.sessions"]
+}

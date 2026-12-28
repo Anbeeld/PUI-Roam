@@ -1,0 +1,9 @@
+{
+  "$schema": "https://pi.dev/schemas/pi-roam-plugin.schema.json",
+  "name": "pui.model-visibility",
+  "version": "1.0.0",
+  "title": "Model visibility",
+  "description": "Choose which models appear in pickers for everyone on this server.",
+  "icon": "visibility",
+  "requires": ["pi.providers"]
+}

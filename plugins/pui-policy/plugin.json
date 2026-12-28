@@ -1,0 +1,9 @@
+{
+  "$schema": "https://pi.dev/schemas/pi-roam-plugin.schema.json",
+  "name": "pui.policy",
+  "version": "1.0.0",
+  "title": "Model policy",
+  "description": "Model catalog, per-model tool and skill controls, and reasoning summaries.",
+  "icon": "policy",
+  "requires": ["pi.harness"]
+}
