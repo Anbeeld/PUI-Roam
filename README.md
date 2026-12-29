@@ -17,7 +17,7 @@ This experimental distribution runs a local Pi Roam server with exact pinned dep
 - **Run background commands natively.** Uses Roam's built-in `pi.terminals` daemon and Terminals pane for persistent interactive PTYs.
 - **Ask before guessing and quote selections.** Bundles [`jalco.ask`](plugins/jalco-ask/README.md) for structured questions, confirmations, picks, text inputs, and `Cmd+L`/`Ctrl+L` Add to chat.
 - **Discover skills and control tools per model.** Inspect available models with `model_list`, restrict tools or skills per model, tune Responses summary modes, and load extra repository skills on demand with `load_skill`.
-- **Coordinate peer sessions with explicit consent.** Discover and read readable peers via `pui_session_list` and `pui_session_read`, gate peer creation, messaging, and cooperative stop behind explicit person commands, and grant scoped [temporary agent access](docs/approval-routing-patch.md) routed to the turn initiator first.
+- **Coordinate peer sessions in plain language.** Ask the agent to find a session by name, read a transcript, create a session and send its first message, steer work or request cancellation. The agent uses its existing permissions and can request [temporary access](docs/approval-routing-patch.md) when needed. Expiration notices steer active agents and stay in context for idle agents without starting a reply.
 - **Name sessions automatically and recall compacted history.** Names new sessions before the first response and offers bounded `session_recall` across compactions.
 - **Track provider usage and plan limits.** Shows Claude, Codex, and OpenCode Go plan limits in the [session footer](docs/usage-footer-patch.md) and **Usage** page, including key-only OpenCode Go file accounts, with optional Codex Fast priority mode.
 - **Control shared workspaces and account access.** Lets Pi Owners hide models from pickers via [Model visibility](docs/model-visibility-patch.md), configure [Project defaults](docs/project-defaults-patch.md) separately from session sharing, and recover non-owner accounts via [Account recovery](plugins/pi-roam-user-recovery/README.md).
@@ -95,7 +95,11 @@ The [goal plugin](plugins/pui-goals/README.md) keeps state in the conversation. 
 
 Use `Explorer-` for inspection and research (the retired `Explore-` and `Research-` prefixes work only if you define matching custom profiles). Explorer's inspection-only rule is an instruction and cannot prevent writes through Bash. Neither built-in role receives browser tools. The parent uses `pui_collect` to retrieve child reports; background admission defaults to 128 active and 512 queued per worker in a persisted Durable FIFO queue.
 
-Background shell commands use Roam's native `pi.terminals` plugin directly. [Peer session tools](plugins/pui-native/README.md) expose `pui_session_list` and `pui_session_read` with separate consent controls for messaging and cooperative stop. [File search](plugins/pui-files/README.md) provides workspace-contained regex and glob search honoring `.gitignore`.
+Ask “Create a session called Greeting and say hello there.” The answer stays in Greeting. If the sending agent has read access, ask it to “Read the latest reply in Greeting.”
+
+To identify an existing session precisely, open its **…** menu in the Coding sidebar and choose **Copy ID**. Paste that ID into a request such as “Read the last three messages in session …”. [Peer session tools](plugins/pui-native/README.md) also accept local session links. The optional manual shortcuts stay out of slash autocomplete.
+
+Background shell commands use Roam's native `pi.terminals` plugin directly. [File search](plugins/pui-files/README.md) provides workspace-contained regex and glob search honoring `.gitignore`.
 
 ## Components
 

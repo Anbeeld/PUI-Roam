@@ -9,6 +9,7 @@ import {
   opt,
   Server,
   SessionId,
+  WorkspaceId,
   type Static,
   str,
 } from "@earendil-works/pi-roam/v1";
@@ -27,7 +28,7 @@ export type ReadMode = Static<typeof ReadMode>;
 export const ReadRequest = obj({
   session: SessionId,
   conversation: opt(ConversationKey),
-  mode: ReadMode,
+  mode: opt(ReadMode),
   query: opt(str({ min: 1, max: 256 })),
   after: opt(int({ min: 1 })),
   before: opt(int({ min: 1 })),
@@ -52,12 +53,14 @@ export const ReadResponse = obj({
   mode: ReadMode,
   entries: arr(ReadEntry),
   more: bool(),
+  nextBefore: opt(int({ min: 1 })),
   truncated: bool(),
   redacted: int({ min: 0 }),
 });
 export type ReadResponse = Static<typeof ReadResponse>;
 
 export const ListRequest = obj({
+  query: opt(str({ min: 1, max: 256 })),
   cursor: opt(str({ min: 1, max: 64 })),
   limit: opt(int({ min: 1, max: 50 })),
 });
@@ -77,6 +80,8 @@ export const SessionRead = native.remote("session-read", {
   methods: {
     read: method(ReadRequest, ReadResponse),
     list: method(ListRequest, ListResponse),
+    resolve: method(obj({ session: SessionId }), obj({ session: SessionId })),
+    createScope: method(obj({}), obj({ workspace: WorkspaceId, shared: bool() })),
   },
 });
 

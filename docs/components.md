@@ -29,7 +29,7 @@ All plugins under `plugins/` are mirrored into `<managed-root>/plugins/` and ver
 | Workspace file search | `pui-files` (`pui.files`) | None | [pui-files README](../plugins/pui-files/README.md) |
 | Session goals & evidence review | `pui-goals` (`pui.goals`) | `config/pi-goal.json` | [pui-goals README](../plugins/pui-goals/README.md) |
 | Owner-controlled model visibility | `pui-model-visibility` (`pui.model-visibility`) | Stored in plugin table | [pui-model-visibility README](../plugins/pui-model-visibility/README.md), [model-visibility-patch.md](model-visibility-patch.md) |
-| Peer sessions & consent controls | `pui-native` (`pui.native`) | None | [pui-native README](../plugins/pui-native/README.md), [approval-routing-patch.md](approval-routing-patch.md) |
+| Peer session tools & Copy ID | `pui-native` (`pui.native`) | None | [pui-native README](../plugins/pui-native/README.md), [approval-routing-patch.md](approval-routing-patch.md) |
 | Model catalog, policy, skills & summaries | `pui-policy` (`pui.policy`) | `config/model-policy.json`, `config/reasoning-summaries.json` | [pui-policy README](../plugins/pui-policy/README.md) |
 | Web research & browser automation | `pui-research` (`pui.research`) | `config/web-search.json` | [pui-research README](../plugins/pui-research/README.md) |
 | Automatic titles & compaction recall | `pui-session` (`pui.session`) | `config/session-titles.json` | [pui-session README](../plugins/pui-session/README.md) |
@@ -43,6 +43,7 @@ All plugins under `plugins/` are mirrored into `<managed-root>/plugins/` and ver
 PUI-Roam/
 |-- AGENTS.md, CLAUDE.md          repository instructions
 |-- README.md                     user guide
+|-- CHANGELOG.md                  release notes
 |-- LICENSE                       MIT license
 |-- .github/FUNDING.yml           GitHub sponsor link
 |-- package.json                  pinned runtime/dependencies and CLI scripts
@@ -55,7 +56,7 @@ PUI-Roam/
 |   |-- pui-files/                bounded workspace ls/find/grep via ExecutionEnv
 |   |-- pui-goals/                /goal commands, continuation limits, same-model review
 |   |-- pui-model-visibility/     owner-controlled model picker filtering
-|   |-- pui-native/               peer session commands, pui_session_list, pui_session_read
+|   |-- pui-native/               peer discovery, transcript reads, session actions and Copy ID
 |   |-- pui-policy/               model_list, model-policy, reasoning summaries, load_skill
 |   |-- pui-research/             lazy pi-web-access and Playwright MCP servers
 |   |-- pui-session/              first-prompt auto-titles and session_recall
@@ -70,7 +71,7 @@ PUI-Roam/
 |   |-- icons.js                  logo grid runs and web icon install/verify/restore helper
 |   |-- generate-icons.js         deterministic PNG and macOS vector generator and checker
 |   |-- approval-routing.js       initiator-preferred approval routing overlay
-|   |-- role-grants.js            lower-role temporary grant storage and resolution overlay
+|   |-- role-grants.js            temporary grants, role resolution and expiry notices
 |   |-- role-requests.js          role-scoped ask_elevation request handling overlay
 |   |-- role-ui.js                temporary access tool and UI overlay
 |   |-- project-policy.js         workspace project sharing defaults policy overlay

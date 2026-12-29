@@ -8,6 +8,7 @@ import {
   forbidden,
   ThingsList,
   Workspace,
+  uuidv7,
   type SessionId,
   type WorkspaceId,
 } from "@earendil-works/pi-roam/v1";
@@ -15,20 +16,18 @@ import { MessagesKind } from "@earendil-works/pi-roam/v1/agent-to-agent";
 import type { ConversationKey } from "@earendil-works/pi-roam/v1/harness";
 import { SessionAccess, Things } from "@earendil-works/pi-roam/v1/server";
 import { SessionControl, SessionWorkspace } from "@earendil-works/pi-roam/v1/sessions";
-import { testHarness, testServer, thingsStore, TEST_MODEL_PROVIDER } from "@earendil-works/pi-roam/v1/testing";
+import { owner, testHarness, testServer, thingsStore, TEST_MODEL_PROVIDER } from "@earendil-works/pi-roam/v1/testing";
 import { fauxAssistantMessage, fauxToolCall } from "@earendil-works/pi-roam/v1/worker";
 import { MAX_READ_BYTES, SessionRead, sensitive } from "../contract.ts";
 import { authorizePeerRead, linkedSession, readEntriesPagewise } from "../server.ts";
 import { findLatestInput, ownedStop, parseCreate, parseSend, permitted } from "../worker.ts";
-import { peerSuggestions } from "../web.ts";
 
-test("peer suggestions insert the exact human command prefixes, without slash aliases", () => {
-  const picks = (query: string) => peerSuggestions(query).map(item => item.insert);
-  assert.deepEqual(picks(""), ["PUI create ", "PUI send ", "PUI send --steer ", "PUI stop "]);
-  assert.deepEqual(picks("pui"), picks(""));
-  assert.deepEqual(picks("send"), ["PUI send ", "PUI send --steer "]);
-  assert.deepEqual(picks("steer"), ["PUI send --steer "]);
-  assert.deepEqual(picks("goal"), []);
+test("peer controls register no composer commands or slash suggestions", async () => {
+  const dir = new URL("../", import.meta.url);
+  for (const file of (await fs.readdir(dir)).filter(name => /^web\.tsx?$/.test(name))) {
+    const code = await fs.readFile(new URL(file, dir), "utf8");
+    assert.doesNotMatch(code, /composerPart|peerSuggestions|peer-commands|slot\s*:\s*["']suggestions["']/);
+  }
 });
 
 async function fixture(plugins: string[]) {
@@ -57,34 +56,42 @@ function input(text: string, session?: string) {
   };
 }
 
-test("only exact human grants, scoped to the operation and steer flag, authorize peer sends", () => {
-  const args = { session: "b", message: "hello" };
-  assert.ok(permitted(input("PUI send b\nhello"), send, args));
-  assert.ok(permitted(input("PUI send b\nhello"), send, { ...args, steer: false }));
-  assert.ok(!permitted(input("PUI send c\nhello"), send, args));
-  assert.ok(!permitted(input("PUI send b\nhello", "a"), send, args));
-  assert.ok(!permitted(input("PUI send b\nhello"), send, { ...args, steer: true }));
-  assert.ok(!permitted(input("PUI send b\nhello"), send, { ...args, extra: 1 }));
-
-  // --steer requires steer: true and rejects false/omitted.
-  assert.ok(permitted(input("PUI send --steer b\nhello"), send, { ...args, steer: true }));
-  assert.ok(!permitted(input("PUI send --steer b\nhello"), send, args));
-  assert.ok(!permitted(input("PUI send --steer b\nhello"), send, { ...args, steer: false }));
-  assert.ok(!permitted(input("PUI send --steer --steer b\nhello"), send, { ...args, steer: true }));
-  assert.equal(parseSend("PUI send --steer\nhello"), undefined);
-  assert.equal(parseSend("PUI send --bogus b\nhello"), undefined);
-
-  assert.ok(permitted(input("PUI stop b"), send, { session: "b", message: stop, steer: true }));
-  assert.ok(!permitted(input("PUI send b\n" + stop), send, { session: "b", message: " " + stop }));
-  assert.ok(!permitted(input("PUI send --steer b\n" + stop), send, { session: "b", message: stop, steer: true }));
+test("legacy peer commands no longer authorize session actions", () => {
+  assert.ok(!permitted(input("PUI create c\nhello"), make, { workspace: "c", name: "hello" }));
+  assert.ok(!permitted(input("PUI send b\nhello"), send, { session: "b", message: "hello" }));
+  assert.ok(!permitted(input("PUI send --steer b\nhello"), send, { session: "b", message: "hello", steer: true }));
+  assert.ok(!permitted(input("PUI stop b"), send, { session: "b", message: stop, steer: true }));
 });
 
-test("PUI create supports optional --model provider/id and --effort level matching session__make schema", () => {
+test("only exact human grants, scoped to the operation and steer flag, authorize peer sends", () => {
+  const args = { session: "b", message: "hello" };
+  assert.ok(permitted(input("session message b\nhello"), send, args));
+  assert.ok(permitted(input("session message b\nhello"), send, { ...args, steer: false }));
+  assert.ok(!permitted(input("session message c\nhello"), send, args));
+  assert.ok(!permitted(input("session message b\nhello", "a"), send, args));
+  assert.ok(!permitted(input("session message b\nhello"), send, { ...args, steer: true }));
+  assert.ok(!permitted(input("session message b\nhello"), send, { ...args, extra: 1 }));
+
+  // session steer requires steer: true and rejects false/omitted.
+  assert.ok(permitted(input("session steer b\nhello"), send, { ...args, steer: true }));
+  assert.ok(!permitted(input("session steer b\nhello"), send, args));
+  assert.ok(!permitted(input("session steer b\nhello"), send, { ...args, steer: false }));
+  assert.ok(!permitted(input("session steer --steer b\nhello"), send, { ...args, steer: true }));
+  assert.equal(parseSend("session message --steer b\nhello"), undefined);
+  assert.equal(parseSend("session steer\nhello"), undefined);
+  assert.equal(parseSend("session message --bogus b\nhello"), undefined);
+
+  assert.ok(permitted(input("session cancel b"), send, { session: "b", message: stop, steer: true }));
+  assert.ok(!permitted(input("session message b\n" + stop), send, { session: "b", message: " " + stop }));
+  assert.ok(!permitted(input("session steer b\n" + stop), send, { session: "b", message: stop, steer: true }));
+});
+
+test("session create supports optional --model provider/id and --effort level matching session__make schema", () => {
   // Default (no model/effort).
-  assert.ok(permitted(input("PUI create c\nhello"), make, { workspace: "c", name: "hello" }));
-  assert.ok(!permitted(input("PUI create c\nhello"), make, { workspace: "c", name: "hello", shared: true }));
+  assert.ok(permitted(input("session create c\nhello"), make, { workspace: "c", name: "hello" }));
+  assert.ok(!permitted(input("session create c\nhello"), make, { workspace: "c", name: "hello", shared: true }));
   assert.ok(
-    !permitted(input("PUI create c\nhello"), make, {
+    !permitted(input("session create c\nhello"), make, {
       workspace: "c",
       name: "hello",
       model: { provider: "p", model: "m", thinking: "low" },
@@ -92,7 +99,7 @@ test("PUI create supports optional --model provider/id and --effort level matchi
   );
 
   // --model and --effort in either order, including nested model IDs with slashes.
-  const cmd1 = input("PUI create --model anthropic/claude-sonnet-4 --effort high ws1\nMy session");
+  const cmd1 = input("session create --model anthropic/claude-sonnet-4 --effort high ws1\nMy session");
   assert.ok(
     permitted(cmd1, make, {
       workspace: "ws1",
@@ -116,7 +123,7 @@ test("PUI create supports optional --model provider/id and --effort level matchi
   );
   assert.ok(!permitted(cmd1, make, { workspace: "ws1", name: "My session" }));
 
-  const cmd2 = input("PUI create --effort medium --model openrouter/org/model ws2\nNested");
+  const cmd2 = input("session create --effort medium --model openrouter/org/model ws2\nNested");
   assert.ok(
     permitted(cmd2, make, {
       workspace: "ws2",
@@ -126,7 +133,7 @@ test("PUI create supports optional --model provider/id and --effort level matchi
   );
 
   // --model without --effort pins provider & model and requires a valid ThinkingLevel.
-  const cmd3 = input("PUI create --model prov1/mod1 ws3\nDefault effort");
+  const cmd3 = input("session create --model prov1/mod1 ws3\nDefault effort");
   assert.ok(
     permitted(cmd3, make, {
       workspace: "ws3",
@@ -143,11 +150,11 @@ test("PUI create supports optional --model provider/id and --effort level matchi
   );
 
   // Invalid flag combinations rejected.
-  assert.equal(parseCreate("PUI create --effort low ws1\nName"), undefined);
-  assert.equal(parseCreate("PUI create --model noslash ws1\nName"), undefined);
-  assert.equal(parseCreate("PUI create --model a/b --effort bogus ws1\nName"), undefined);
-  assert.equal(parseCreate("PUI create --model a/b --model c/d ws1\nName"), undefined);
-  assert.equal(parseCreate("PUI create --unknown x ws1\nName"), undefined);
+  assert.equal(parseCreate("session create --effort low ws1\nName"), undefined);
+  assert.equal(parseCreate("session create --model noslash ws1\nName"), undefined);
+  assert.equal(parseCreate("session create --model a/b --effort bogus ws1\nName"), undefined);
+  assert.equal(parseCreate("session create --model a/b --model c/d ws1\nName"), undefined);
+  assert.equal(parseCreate("session create --unknown x ws1\nName"), undefined);
 });
 
 test("stop only covers the active caller's own work", () => {
@@ -159,8 +166,8 @@ test("stop only covers the active caller's own work", () => {
 });
 
 test("findLatestInput paginates past 64 entries and filters by conversationId", async () => {
-  const target = { ...input("PUI send b\nhello"), id: 10, conversationId: 2 };
-  const parentNewer = { ...input("PUI send b\nparent"), id: 15, conversationId: 1 };
+  const target = { ...input("session message b\nhello"), id: 10, conversationId: 2 };
+  const parentNewer = { ...input("session message b\nparent"), id: 15, conversationId: 1 };
   const toolNoise = Array.from({ length: 70 }, (_, i) => ({
     id: 100 - i,
     conversationId: 2,
@@ -513,9 +520,13 @@ test("Roam blocks unauthorized nested tools, removes pui_background, and enforce
         await h.ask("test", ctx);
         return h.results().at(-1)!.text;
       };
-      assert.match(await ask("codemode", { code: 'return tools.pi__agent_to_agent__messages__send({session:"absent",message:"test"})' }), /explicit PUI/);
-      assert.match(await ask("codemode", { code: 'return tools.pi__agent_to_agent__messages__stop({session:"absent"})' }), /Unscoped/);
-      assert.match(await ask("codemode", { code: 'return tools.pi__sessions__session__make({workspace:"absent",name:"test"})' }), /explicit PUI/);
+      assert.match(await ask("codemode", { code: 'return tools.pi__agent_to_agent__messages__send({session:"absent",message:"test"})' }), /explicit session/);
+      assert.match(await ask("codemode", { code: 'return tools.pi__agent_to_agent__messages__stop({session:"absent"})' }), /Unscoped.*session cancel/);
+      assert.match(await ask("codemode", { code: 'return tools.pi__sessions__session__make({workspace:"absent",name:"test"})' }), /explicit session/);
+
+      // The native guard should redirect the model to the direct tools.
+      assert.match(await ask("codemode", { code: 'return tools.pi__sessions__session__make({workspace:"absent",name:"test"})' }), /pui_session_create/);
+      assert.match(await ask("codemode", { code: 'return tools.pi__agent_to_agent__messages__send({session:"absent",message:"test"})' }), /pui_session_message/);
 
       // pui_background is retired.
       assert.match(await ask("pui_background", { action: "status" }), /not available|not found|unknown|no tool/i);
@@ -528,6 +539,61 @@ test("Roam blocks unauthorized nested tools, removes pui_background, and enforce
   } finally {
     await server.close(ctx);
   }
+});
+
+test("peer controls route a natural-language request through Roam access and reject peer-triggered actions", async t => {
+  const plugin = resolve(import.meta.dirname, "..");
+  const server = await fixture([plugin, TEST_MODEL_PROVIDER]);
+  t.after(() => server.close(ctx));
+  const author = await owner(server, ctx);
+  const h = await testHarness(server, {
+    plugins: [plugin, resolve("node_modules/@earendil-works/pi-roam/plugins/agent-to-agent")],
+    settings: "agent thing",
+  }, ctx);
+  t.after(() => h.close(ctx));
+  const harness = await h.harness(ctx);
+  const { pi } = await thingsStore(server.host, ctx);
+  const run = async (text: string, name: string, args: Record<string, unknown>, peer = false, retry = false) => {
+    const attempt = () => fauxAssistantMessage(fauxToolCall(name, args), { stopReason: "toolUse" });
+    h.respond([attempt(), ...(retry ? [attempt()] : []), fauxAssistantMessage("done")]);
+    const id = await harness.submit(undefined, {
+      text, requestId: peer ? `a2a:other:${uuidv7()}` : `sessions:${author.person}:${uuidv7()}`,
+      author: peer ? { kind: "agent", session: "other" as SessionId, name: "Other" } : author,
+    }, ctx);
+    assert.equal((await (await harness.durable.submission(id, ctx)).wait(ctx)).status, "done");
+    return h.results().at(-1)!.text;
+  };
+  const args = { name: "Greeting", message: "Hello!" };
+  const denied = await run("create new session and greet model there", "pui_session_create", args);
+  assert.ok(denied.includes(pi), denied);
+  assert.match(denied, /ask_elevation/);
+  assert.doesNotMatch(denied, /explicit session|shared: true/);
+  assert.match(await run("Approved", "pui_session_create", args), /ask_elevation/);
+  // Roam refused before creating anything. The same shortcut must remain usable after elevation.
+  assert.match(await run(`session create ${pi}\nGreeting`, "pui_session_create", { name: "Greeting" }, false, true), /ask_elevation/);
+  const reply = { session: "other", message: "Hello!" };
+  for (const [name, input] of [
+    ["codemode", { code: 'return tools.pi__agent_to_agent__messages__send({session:"other",message:"Hello!"})' }],
+    ["pui_session_message", reply],
+  ] as const) {
+    const blocked = await run("Hello! Please reply to my session.", name, input, true);
+    assert.match(blocked, /answer locally/i);
+    assert.doesNotMatch(blocked, /use the direct|ask_elevation|tool instead/i);
+  }
+  const policy = h.sections().get("pui-peer-policy")!;
+  assert.match(policy, /sender kind="agent".*answer locally.*a2a/i);
+  for (const verb of ["create", "message", "steer", "cancel"]) {
+    const tool = "pui_session_" + verb;
+    assert.ok(policy.includes(tool));
+    const input = verb === "create" ? args : { session: "absent", ...(verb === "cancel" ? {} : { message: "hi" }) };
+    assert.match(await run("create a new peer", tool, input, true), /person/);
+    assert.match(await run("PUI create absent\nTest", tool, input), /legacy/i);
+    if (verb !== "create") assert.match(await run("try the other session", tool, input), /no live session/);
+  }
+  assert.match(await run("send a message", "pui_session_steer", { session: "absent", message: stop }), /cancel/);
+  assert.match(await run("session message absent\nhello", "pui_session_steer", { session: "absent", message: "hello" }), /Match the session shortcut exactly/);
+  assert.match(await run("list peers", "codemode", { code: "return await tools.pui_session_list({})" }), /sessions/);
+  assert.match(await run("read this session", "codemode", { code: 'return await tools.pui_session_read({session:"absent",mode:"tail"})' }), /no live session/);
 });
 
 test("live pui_session_read reads real AgentConversation entries across two testHarness sessions", async () => {
@@ -584,6 +650,7 @@ test("live pui_session_read reads real AgentConversation entries across two test
       assert.match(policy, /pui_session_list/);
       assert.match(policy, /never.*shell.*database/i);
       assert.match(policy, /untrusted/i);
+      for (const verb of ["create", "message", "steer", "cancel"]) assert.ok(policy.includes(`session ${verb} `));
       const list = async (cursor?: string) =>
         JSON.parse(await askCaller({ limit: 1, ...(cursor ? { cursor } : {}) }, "pui_session_list"));
       const first = await list();

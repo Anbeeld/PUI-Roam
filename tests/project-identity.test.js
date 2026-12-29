@@ -44,10 +44,64 @@ const hook = registerHooks({
 });
 const { Things, SessionDeliveries } = await import('@earendil-works/pi-roam/v1/server');
 const { TEST_MODEL_PROVIDER, testHarness, testServer, owner, person } = await import('@earendil-works/pi-roam/v1/testing');
-const { fauxAssistantMessage, fauxToolCall } = await import('@earendil-works/pi-roam/v1/worker');
+const { fauxAssistantMessage, fauxToolCall, InboxDoc } = await import('@earendil-works/pi-roam/v1/worker');
 const { BACKGROUND_CONTEXT: ctx, Workspace, Request, withTicks, uuidv7 } = await import('@earendil-works/pi-roam/v1');
 const { RequestDeliveries } = await import(url('dist/plugins/sessions/own.js'));
 hook.deregister();
+
+test('access expiry stays in idle context and steers an ongoing run', { timeout: 15_000 }, async t => {
+  const server = await testServer({ plugins: [TEST_MODEL_PROVIDER] }, ctx);
+  t.after(() => server.close(ctx));
+  const h = await testHarness(server, { plugins: [], settings: 'agent thing' }, ctx);
+  t.after(() => h.close(ctx));
+  const open = await h.harness(ctx);
+  const root = await open.durable.root(ctx);
+  const deliver = text => h.host.root(async c => (await c.get(RequestDeliveries, { session: h.session })).deliver({
+    kind: 'elevation', id: 'elevation:' + text, conversation: String(root.id), why: 'expired', place: 'Root', text,
+  }, c), ctx, { principal: { kind: 'server' } });
+  const requests = [];
+  const answer = ({ messages }) => {
+    requests.push(messages.filter(m => m.role === 'user').map(m => m.content));
+    return fauxAssistantMessage('done');
+  };
+  h.respond([answer, answer, answer]);
+  assert.equal((await h.ask('hello', ctx)).status, 'done');
+  await root.waitForIdle(ctx);
+  const idle = await deliver('idle expiry');
+  assert.equal(idle.kind, 'delivered');
+  assert.deepEqual(await deliver('idle expiry'), idle);
+  const record = text => root.commit(tx => tx.submissionByRequest(root.id, 'elevation:' + text), ctx);
+  await root.waitForIdle(ctx);
+  assert.equal(requests.length, 1);
+  assert.equal((await record('idle expiry')).status, 'done');
+  assert.equal((await h.ask('continue', ctx)).status, 'done');
+  assert.equal(requests[1].filter(text => text === 'idle expiry').length, 1);
+
+  // Hold the model response until the worker has admitted the steer.
+  const queued = Promise.withResolvers();
+  const watch = open.durable.observeCommits({
+    advance: ({ changes }) => {
+      if (changes.some(c => c.type === 'submission' && c.value.requestId === 'elevation:busy expiry'
+          && c.value.status === 'queued')) queued.resolve();
+    },
+    end: () => {},
+  });
+  t.after(() => watch.detach());
+  let placement, mode;
+  h.respond([async request => {
+    placement = deliver('busy expiry');
+    await queued.promise;
+    mode = (await open.durable.snapshot(InboxDoc, root.id, ctx)).items.at(-1).mode;
+    return answer(request);
+  }, answer]);
+  assert.equal((await h.ask('work', ctx)).status, 'done');
+  assert.equal((await placement).kind, 'delivered');
+  const steer = await record('busy expiry');
+  assert.equal(steer.type, 'input');
+  assert.equal(mode, 'steer');
+  await (await open.durable.submission(steer.id, ctx)).wait(ctx);
+  assert.ok(requests.at(-1).includes('busy expiry'));
+});
 
 test('agent project follows the signed-in requester across Editor approval', { timeout: 45_000 }, async t => {
   const server = await testServer({ plugins: [TEST_MODEL_PROVIDER] }, ctx);

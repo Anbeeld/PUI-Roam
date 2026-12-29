@@ -4,7 +4,7 @@ PUI Roam adapts PUI's workflow and guardrails to Pi Roam's Coding app, Durable w
 
 ## Architecture, clients, and lifecycle
 
-- **Backend/plugin-first instead of self-compiled desktop apps.** Pi Roam already ships native clients speaking its Host Bridge protocol, plus a browser/PWA UI. PUI Roam does not build `PUI.exe` / `PUI.app` WebView2/Swift wrappers (`Pui.cs`/`Pui.swift`) or Pi Web bundle patches (`#8782`, reasoning display, Copy ID, `/api/app-update`).
+- **Backend/plugin-first instead of self-compiled desktop apps.** Pi Roam already ships native clients speaking its Host Bridge protocol, plus a browser/PWA UI. PUI Roam does not build `PUI.exe` / `PUI.app` WebView2/Swift wrappers (`Pui.cs`/`Pui.swift`) or Pi Web bundle patches (`#8782`, reasoning display, `/api/app-update`).
 - **Named Pi default plus isolated directory mode.** Setup defaults to `--pi pui-roam` so `pi-roam list` and Roam's desktop apps discover the instance automatically; `PUI_ROAM_DIR` provides an isolated directory instance.
 - **Environment-independent plugins.** Plugins locate `<managed-root>/config/` and MCP dependencies through `pluginFile("plugin.json")`, `.pui-runtime.json`, and the standalone runtime fallback so restarts triggered by Roam.app keep working without launcher env vars. Managed runtime patches (`scripts/branding.js`, `scripts/icons.js`, and its overlay modules; see [patches.md](patches.md)) apply only when started through PUI Roam's launcher.
 - **npm scripts, standalone install, and opt-in autostart instead of `.ps1`/`.sh` installers.** Uses pinned bundled Node (`26.15.1`), offline-safe or idle-wait (`--auto`) updates with SHA-256 plugin receipts and atomic rollback, an optional self-contained standalone copy, and opt-in OS login autostart.
@@ -25,11 +25,11 @@ Both distributions ship two built-in roles and no default model mappings. Explor
 
 ## Peer sessions (`pui-native`)
 
-- **Explicit person-command consent gate.** Creating or messaging peer sessions (`pi__sessions__session__make`, `pi__agent_to_agent__messages__send`) requires an exact matching `PUI create` / `PUI send [--steer]` / `PUI stop` message from a person rather than prompt-guided natural-language requests.
-- **Cooperative owned stop.** Unscoped native `pi__agent_to_agent__messages__stop` is blocked so one session cannot cancel unrelated human work in another; `PUI stop` sends a steered request aborted at the target's next generation only if all inputs in that run belong to the caller.
-- **[Server-mediated discovery and reads](../plugins/pui-native/README.md).** `pui_session_list` lists peers readable by the calling agent. `pui_session_read` accepts an ID or local Roam link and returns bounded transcript pages with recognizable credentials withheld. These tools replace PUI's local `sessionLogPath`. The caller's access can differ from the person's access.
-- **[Temporary agent access](approval-routing-patch.md).** Roam's `ask_elevation` supports all four roles in PUI Roam. A private peer session can grant Viewer directly without granting access to its parent.
-- **No automatic completion notification on `PUI create`.** Unlike PUI's `session_start`, creating a peer session does not queue an automatic completion callback.
+- **Human requests.** In ordinary chat, the main agent uses `pui_session_create`, `pui_session_message`, `pui_session_steer` and `pui_session_cancel`. These use Roam's permissions. Exact manual shortcuts remain optional. Creation can include an initial message. If delivery fails, the new session ID is still available.
+- **Cooperative cancellation.** PUI Roam blocks unscoped `pi__agent_to_agent__messages__stop` calls to protect unrelated work. `session cancel` sends a steered request. The target cancels at its next generation only if all inputs in that run belong to the caller.
+- **[Server-mediated discovery and reads](../plugins/pui-native/README.md).** `pui_session_list` finds peers readable by the calling agent, optionally by name. The native **Copy ID** action in the Coding sidebar copies the selected session's UUID. `pui_session_read` accepts an ID or local Roam link and returns bounded transcript pages with recognizable credentials withheld. These tools replace PUI's local `sessionLogPath`. The caller's access can differ from the person's access.
+- **[Temporary agent access](approval-routing-patch.md).** Roam's `ask_elevation` supports all four roles in PUI Roam. A private peer session can grant Viewer directly without granting access to its parent. Expiry reaches the active run or waits in context for the next turn.
+- **Replies stay in the receiving session.** Unlike PUI's `session_start`, creating a peer session does not queue an automatic completion callback. The receiving agent answers locally. A sender with read access can retrieve the answer with `pui_session_read`.
 
 ## Goals (`pui-goals`)
 

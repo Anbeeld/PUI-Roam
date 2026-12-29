@@ -8,8 +8,8 @@ Omitting the role still requests Admin for compatibility.
 | --- | --- | --- |
 | `viewer` | Read a private peer transcript | The peer session itself, the requesting session or an ancestor of the requesting session |
 | `participant` | Use and edit content where the operation permits agents | The requesting session or an ancestor |
-| `editor` | Create an ordinary project | The requesting session or an ancestor, such as the new project's parent |
-| `admin` | Manage sharing or create a private project as an agent | The requesting session or an ancestor |
+| `editor` | Create a shared session or an ordinary project | The requesting session or an ancestor, such as the new project's parent |
+| `admin` | Manage sharing or create a private session or project as an agent | The requesting session or an ancestor |
 
 Roles do not override people-only actions, machine requirements or model
 availability. A human Editor can create a private project directly.
@@ -51,12 +51,24 @@ after approval. This grants normal Viewer rights there. Both sessions still
 need Agent to agent enabled. Tool guidance against reading raw storage does
 not isolate the agent's filesystem.
 
+Creating a session uses the parent workspace’s sharing defaults. The agent
+can request the necessary role there when the parent is in scope. Sending a
+message also depends on the Agent to agent network and the target inbox.
+Viewer access alone does not open a replies-only inbox. If creation succeeds
+but delivery fails, use the new session ID to retry just the message.
+
 Viewer, Participant and Editor grants have a fixed target and last at most
 seven days. A lower grant cannot replace a stronger temporary grant, bypass
 an explicit None or inherit through a private boundary. The giver can revoke
 the grant from the resolved request. The agent can release access with
 `drop_elevation`. Ending temporary access leaves standing roles intact.
 Admin retains Roam's duration, scope and renewal choices.
+
+When any temporary role expires, the session’s main conversation shows the
+notice. An active run receives it as a steer. If the conversation is idle,
+the worker records the notice in model context without starting a run or
+flushing queued inputs. The next user turn includes the notice. Manual
+revocation and workspace removal keep Roam’s usual delivery behavior.
 
 ## Maintenance
 
@@ -76,5 +88,5 @@ instance data. `npm run rollback` swaps managed plugins only.
 On upstream upgrades, recheck the role resolver, request types, tool
 registration, approval UI and both bundles. Run `npm test` for
 [routing](../tests/approval-routing.test.js), [requests](../tests/role-requests.test.js),
-[grants](../tests/role-grants.test.js), [UI](../tests/role-ui.test.js)
+[grants](../tests/role-grants.test.js), [expiry delivery](../tests/project-identity.test.js), [UI](../tests/role-ui.test.js)
 and [installer checks](../tests/branding.test.js).

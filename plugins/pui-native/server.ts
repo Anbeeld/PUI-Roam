@@ -10,6 +10,8 @@ import {
   idOf,
   invalid,
   isChordError,
+  Locate,
+  NOT_ASKED,
   type NativeWatchable,
   PI_WORKSPACE,
   type PiRoamPrincipal,
@@ -29,7 +31,7 @@ import {
 import { MessagesKind } from "@earendil-works/pi-roam/v1/agent-to-agent";
 import { type ConversationKey, INPUT_ENTRY, inputAuthor, saidParts } from "@earendil-works/pi-roam/v1/harness";
 import { serveSelections, ServerRuntime, SessionAccess, Things } from "@earendil-works/pi-roam/v1/server";
-import { AgentConversation, ROOT_MAIN, SessionWorkspace } from "@earendil-works/pi-roam/v1/sessions";
+import { AgentConversation, FIRST_DEFAULTS, ROOT_MAIN, SessionDefaultsKind, SessionWorkspace } from "@earendil-works/pi-roam/v1/sessions";
 import {
   clipUtf8,
   DEFAULT_READ_LIMIT,
@@ -245,16 +247,49 @@ async function resolveSession(input: SessionId, root: Ctx<PiRoamPrincipal>): Pro
   }
 }
 
+// Match Roam's nearestDefaults for the worker's own parent. Only the sharing bit is
+// returned, never a model, machine or path. Native make still checks current access.
+async function createScope(from: SessionId, root: Ctx<PiRoamPrincipal>) {
+  const location = await root.get(Locate, { ...NOT_ASKED, workspace: from });
+  let workspace: WorkspaceId;
+  try {
+    const place = await until(location.located, () => true, root);
+    const parent = place.kind === "ready" && place.path.at(-1)?.workspace === from && place.path.at(-2);
+    if (!parent) throw forbidden("pui-native: session parent unavailable");
+    workspace = parent.workspace;
+  } finally {
+    location.release();
+  }
+  const list = await root.get(ThingsList, { workspace, kind: SessionDefaultsKind.name, from: "" });
+  try {
+    const { rows } = await until(list.list, () => true, root);
+    const row = rows.findLast((candidate) => !candidate.hidden);
+    if (!row) return { workspace, shared: FIRST_DEFAULTS.shared };
+    const thing = idOf(SessionDefaultsKind, row);
+    if (!thing) throw forbidden("pui-native: invalid session defaults");
+    const defaults = await root.get(SessionDefaultsKind.contract, { workspace, thing });
+    try {
+      if (!defaults.defaults) throw forbidden("pui-native: session defaults unavailable");
+      return { workspace, shared: (await until(defaults.defaults, () => true, root)).shared };
+    } finally {
+      defaults.release();
+    }
+  } finally {
+    list.release();
+  }
+}
+
 // Like agent-to-agent/list.ts, walk the server's live selection in ID order.
 // Messaging permissions are different from transcript permissions.
 const peers = native.selection("peer-sessions", { kinds: [SessionWorkspace], depth: "everything", sort: [] });
-type Pages = Map<string, { from: SessionId; after: SessionId }>;
+type Pages = Map<string, { from: SessionId; after: SessionId; query: string }>;
 
 async function listPeers(
-  from: SessionId, { cursor, limit = 50 }: ListRequest, pages: Pages, root: Ctx<PiRoamPrincipal>,
+  from: SessionId, { cursor, limit = 50, query }: ListRequest, pages: Pages, root: Ctx<PiRoamPrincipal>,
 ): Promise<ListResponse> {
-  const page = cursor && pages.get(cursor);
-  if (cursor && (!page || page.from !== from)) throw invalid("args", "Invalid or expired cursor. Restart pui_session_list.");
+  const page = cursor ? pages.get(cursor) : undefined;
+  const needle = query?.trim().toLowerCase() ?? page?.query ?? "";
+  if (cursor && (!page || page.from !== from || page.query !== needle)) throw invalid("args", "Invalid or expired cursor. Restart pui_session_list.");
   const list = await root.get(SelectionList, {
     screen: peers.name + ":" + from,
     selection: peers.name,
@@ -273,22 +308,27 @@ async function listPeers(
         }
         const sessions: { session: SessionId; name: string }[] = [];
         const candidates = fresh.slice(0, limit);
-        for (const row of candidates) {
-          const session = sessionOf(row.row as WorkspaceId);
-          if (session === from) continue;
-          try {
-            const { name } = await authorizePeerRead(from, session, root);
-            sessions.push({ session, name: sensitive(name) ? "[Withheld]" : clipUtf8(name, 200).text });
-          } catch (error) {
-            if (!isChordError(error, "forbidden")) throw error;
-          }
+        // Check small batches concurrently. Filter only names safe for this caller.
+        for (let i = 0; i < candidates.length; i += 5) {
+          const batch = await Promise.all(candidates.slice(i, i + 5).map(async (row) => {
+            const session = sessionOf(row.row as WorkspaceId);
+            if (session === from) return;
+            try {
+              const live = await authorizePeerRead(from, session, root);
+              const name = sensitive(live.name) ? "[Withheld]" : live.name;
+              if (name.toLowerCase().includes(needle)) return { session, name: clipUtf8(name, 200).text };
+            } catch (error) {
+              if (!isChordError(error, "forbidden")) throw error;
+            }
+          }));
+          for (const match of batch) if (match) sessions.push(match);
         }
         const last = candidates.at(-1);
         if (!last || (!moreAfter && fresh.length === candidates.length)) return { sessions };
         // Never expose a skipped private ID as the next cursor. A cursor grants no rights.
         if (pages.size >= 256) pages.delete(pages.keys().next().value!);
         const next = crypto.randomUUID();
-        pages.set(next, { from, after: sessionOf(last.row as WorkspaceId) });
+        pages.set(next, { from, query: needle, after: sessionOf(last.row as WorkspaceId) });
         return { sessions, next };
       }
     } finally {
@@ -351,7 +391,7 @@ function toReadEntry(raw: RawEntry): { entry: ReadEntry; rawText: string; clippe
 export function buildBoundedResponse(
   base: Pick<ReadResponse, "session" | "conversation" | "mode">,
   candidates: readonly ReadEntry[],
-  opts: { keep: "newest" | "oldest"; more: boolean; truncated: boolean; redacted: number },
+  opts: { keep: "newest" | "oldest"; more: boolean; truncated: boolean; redacted: number; nextBefore?: number },
 ): ReadResponse {
   const ordered = opts.keep === "newest" ? [...candidates].reverse() : candidates;
   const kept: ReadEntry[] = [];
@@ -362,6 +402,9 @@ export function buildBoundedResponse(
     mode: base.mode,
     entries,
     more,
+    ...(more && opts.keep === "newest"
+      ? { nextBefore: entries.length === candidates.length && opts.nextBefore ? opts.nextBefore : entries[0]?.id }
+      : {}),
     truncated: isTruncated,
     redacted: opts.redacted,
   });
@@ -371,6 +414,16 @@ export function buildBoundedResponse(
     const moreNow = opts.more || kept.length + 1 < ordered.length;
     if (Buffer.byteLength(JSON.stringify(envelope(trial, moreNow, truncated)), "utf8") > MAX_READ_BYTES) {
       truncated = true;
+      if (!kept.length) {
+        // JSON escaping can expand a single 4 KB entry past the page limit. Keep
+        // its ID and a shorter UTF-8 prefix so the next request always advances.
+        let text = item.text;
+        do {
+          if (!text) throw invalid("args", "pui-native: entry metadata exceeds the read limit");
+          text = clipUtf8(text, Math.floor(Buffer.byteLength(text) / 2)).text;
+        } while (Buffer.byteLength(JSON.stringify(envelope([{ ...item, text }], moreNow, true))) > MAX_READ_BYTES);
+        kept.push({ ...item, text });
+      }
       break;
     }
     if (opts.keep === "newest") kept.unshift(item);
@@ -390,15 +443,17 @@ export async function readEntriesPagewise(
   const limit = req.limit ?? DEFAULT_READ_LIMIT;
   const minEntry = req.after !== undefined ? req.after + 1 : undefined;
   const maxEntry = req.before !== undefined ? req.before - 1 : undefined;
-  const base = { session: req.session, conversation, mode: req.mode };
+  const mode = req.mode ?? (req.query !== undefined ? "search" : req.after !== undefined ? "range" : "tail");
+  const base = { session: req.session, conversation, mode };
 
-  if (req.mode === "search") {
+  if (mode === "search") {
     const needle = req.query?.trim().toLowerCase() ?? "";
     if (!needle) throw invalid("args", "pui-native: search mode requires a non-empty query");
     if ((maxEntry !== undefined && maxEntry < 1) || (minEntry !== undefined && maxEntry !== undefined && minEntry > maxEntry)) {
       return buildBoundedResponse(base, [], { keep: "newest", more: false, truncated: false, redacted: 0 });
     }
     let cursorMax = maxEntry;
+    let nextBefore: number | undefined;
     let redacted = 0;
     let truncated = false;
     let more = false;
@@ -433,21 +488,22 @@ export async function readEntriesPagewise(
       if (typeof oldest !== "number" || oldest <= 1 || (minEntry !== undefined && oldest <= minEntry)) break;
       cursorMax = oldest - 1;
       if (pageIndex === MAX_SEARCH_PAGES - 1) {
+        nextBefore = oldest;
         more = true;
         truncated = true;
       }
     }
     matched.reverse();
-    return buildBoundedResponse(base, matched, { keep: "newest", more, truncated, redacted });
+    return buildBoundedResponse(base, matched, { keep: "newest", more, truncated, redacted, nextBefore });
   }
 
   if ((maxEntry !== undefined && maxEntry < 1) || (minEntry !== undefined && maxEntry !== undefined && minEntry > maxEntry)) {
-    return buildBoundedResponse(base, [], { keep: req.mode === "tail" ? "newest" : "oldest", more: false, truncated: false, redacted: 0 });
+    return buildBoundedResponse(base, [], { keep: mode === "tail" ? "newest" : "oldest", more: false, truncated: false, redacted: 0 });
   }
   const page = await fetchPage({
     ...(minEntry === undefined ? {} : { minEntry }),
     ...(maxEntry === undefined ? {} : { maxEntry }),
-    order: req.mode === "tail" ? "descending" : "ascending",
+    order: mode === "tail" ? "descending" : "ascending",
     limit,
   });
   let redacted = 0;
@@ -461,7 +517,7 @@ export async function readEntriesPagewise(
     entries.push(mapped.entry);
   }
   return buildBoundedResponse(base, entries, {
-    keep: req.mode === "tail" ? "newest" : "oldest",
+    keep: mode === "tail" ? "newest" : "oldest",
     more: page.more,
     truncated,
     redacted,
@@ -476,6 +532,9 @@ export default defineFacet((host) => {
     (_params, _principal, { session: from }, self) => {
       const runtime = self.registry(ServerRuntime);
       return {
+        createScope: (_req, ctx) => runtime.value.host.root((root) => createScope(from, root), ctx),
+        resolve: ({ session }, ctx) =>
+          runtime.value.host.root(async (root) => ({ session: await resolveSession(session, root) }), ctx),
         list: (req, ctx) => runtime.value.host.root((root) => listPeers(from, req, pages, root), ctx),
         read: (input, ctx) =>
           runtime.value.host.root(async (root) => {

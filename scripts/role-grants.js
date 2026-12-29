@@ -233,4 +233,28 @@ function revoke(write) {
 }
 both('store','takeBack: ({ caller, workspace, party }, ctx)',revoke('write')+'takeBack: ({ caller, workspace, party }, ctx)',
   'takeBack:({caller,workspace,party},ctx)',revoke('write2')+'takeBack:({caller,workspace,party},ctx)');
+// Expiry is informational. Decide inside the same commit as deduplication
+// and admission so a finishing run cannot leave a steer to wake an idle agent.
+const delivery = 'plugins/sessions/request-delivery.ts';
+const input = '{ type: "input", requestId, whenBusy: "steer", onAbort: "keep", content, entry }';
+const admit = 'return conversation.admit(tx, draft);';
+targets.set(delivery, { rel: delivery, rules: [
+  { from: input, count: 1, to: `{
+        type: "input", requestId, whenBusy: "steer", onAbort: "keep", content, entry,
+        ...(delivery.kind === "elevation" && delivery.why === "expired" && { whenIdle: "reject" as const }),
+      }` },
+  { from: admit, count: 1, to: `if (draft.type === "input" && draft.whenIdle === "reject" && draft.entry &&
+        (await tx.doc(LiveDoc, conversation.id)).run === undefined) {
+      // A normal model-visible write can flush inputs kept after a failed run.
+      // Record only this notice, without draining that queue.
+      const entry = await tx.appendEntry(conversation.id, {
+        ...draft.entry, model: [{ role: "user", content: draft.content, timestamp: epochNow() }],
+      });
+      const write = await tx.createSubmission({
+        conversationId: conversation.id, requestId: draft.requestId, type: "write", status: "done", entry: entry.id,
+      });
+      return write.id;
+    }
+    ${admit}` },
+] });
 export const grantTargets = [...targets.values()];
