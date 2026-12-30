@@ -6,7 +6,7 @@ import { syncBuiltinESMExports } from "node:module";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { BACKGROUND_CONTEXT as ctx } from "@earendil-works/pi-roam/v1";
-import { testHarness, testServer, TEST_MODEL_PROVIDER } from "@earendil-works/pi-roam/v1/testing";
+import { testHarness, testServer, TEST_MODEL_PROVIDER, subagentFixture } from "../../../tests/subagent-fixture.js";
 import { fauxAssistantMessage, fauxToolCall, NodeExecutionEnv } from "@earendil-works/pi-roam/v1/worker";
 
 async function fixture(plugins: string[]) {
@@ -24,18 +24,19 @@ async function fixture(plugins: string[]) {
 
 }
 import { Admission, childPrompt, defaults, mapped, PARENT_INSTRUCTIONS, ROLE_PROMPTS, tools } from "../routing.ts";
-import { formatCustomProfilesSection, loadCustomProfiles, parseProfileMarkdown, resolveProfile } from "../profiles.ts";
+import { formatProfilesSection, loadCustomProfiles, parseProfileMarkdown, resolveProfile } from "../profiles.ts";
 
 test("Explorer and Worker share local tools and receive only their requested grants", () => {
   const shared = ["read", "pui_files", "bash", "load_skill"];
-  assert.deepEqual(tools("Explorer-safe",null),[...shared, "pui_web"]);
-  assert.deepEqual(tools("Worker-safe",null),[...shared, "edit", "write"]);
+  assert.deepEqual(tools("Explorer",null),[...shared, "pui_web"]);
+  assert.deepEqual(tools("Worker",null),[...shared, "edit", "write"]);
   const requested = ["bash", "load_skill", "pui_web", "pui_browser", "write"];
-  assert.deepEqual(tools("Explorer-test",requested),["bash","load_skill","pui_web"]);
-  assert.deepEqual(tools("Worker-test",requested),["bash","load_skill","write"]);
-  assert.deepEqual(tools("Explorer-none",[]),[]);
-  for (const name of ["Explore-old","Research-old","Plan","general","Explorerish"]) {
-    assert.throws(()=>tools(name,null),/prefixed/);
+  assert.deepEqual(tools("eXplorer",requested),["bash","load_skill","pui_web"]);
+  assert.deepEqual(tools("woRker",requested),["bash","load_skill","write"]);
+  assert.deepEqual(tools("explorer",[]),[]);
+  for (const key of ["", " ", "Explorer-1", "Worker:old", "Explore-old","Research-old","Plan","general","Explorerish"]) {
+    assert.throws(()=>tools(key,null),/profile/i);
+    assert.throws(()=>childPrompt(key),/profile/i);
   }
 });
 
@@ -235,10 +236,10 @@ test("FIFO capacity, overflow, cancellation and release", () => {
   assert.equal(gate.enter(129,"agent129",0),true);
 });
 
-test("Roam native nested spawn and persistent permissions", async () => {
-  const plugins = [resolve(import.meta.dirname,".."), resolve("node_modules/@earendil-works/pi-roam/plugins/subagents")];
+test("Roam native nested spawn and persistent permissions", async t => {
+  const plugins = [resolve(import.meta.dirname,".."), await subagentFixture(t)];
   plugins.push(resolve("plugins/pui-files"),resolve("plugins/pui-research"));
-  const server = await fixture([plugins[0], ...plugins.slice(2), TEST_MODEL_PROVIDER]);
+  const server = await fixture([...plugins, TEST_MODEL_PROVIDER]);
   try {
     const h = await testHarness(server, {plugins,settings:"agent thing"},ctx);
     try {
@@ -248,12 +249,17 @@ test("Roam native nested spawn and persistent permissions", async () => {
         await h.ask("test",ctx);
         return h.results().at(-1)?.text ?? "no result";
       };
-      for (const name of ["bogus", "Research-old", "Explore-old"]) {
-        assert.match(await ask(`spawn({name:"${name}",task:"test"})`),/prefixed/);
+      for (const name of ["bogus", "Research-old", "Explore-old", "Explorer-old", "Worker-old"]) {
+        assert.match(await ask(`spawn({name:"${name}",task:"test"})`),/profile: missing/);
       }
-      assert.match(await ask('spawn({name:"Explorer-one",task:"[model: faux-thinking]\\ntest",wait:true,tools:["bash","write","pui_files","pui_web","pui_browser"]})',true),/evidence/);
+      for (const profile of ["", " ", "Explorer-suffix", "bad-profile"]) {
+        assert.match(await ask(`spawn({name:"Explorer-invalid",profile:"${profile}",task:"test"})`),/profile/i);
+      }
+      assert.match(await ask('spawn({name:"Worker-one",profile:"eXpLoReR",task:"[model: faux-thinking]\\ntest",wait:true,tools:["bash","write","pui_files","pui_web","pui_browser"]})',true),/evidence/);
       const roster = await ask("list({})");
-      assert.match(roster,/Explorer-one/);
+      assert.match(roster,/Worker-one/);
+      assert.match(roster,/"profile":"explorer"/);
+      assert.doesNotMatch(roster,/Explorer-invalid/);
       assert.match(h.sections().get("pui-delegation") ?? "",/faux-thinking/);
       const section = h.sections().get("pui-delegation") ?? "";
       assert.match(section,/"status":"answered"/);
@@ -268,30 +274,32 @@ test("Roam native nested spawn and persistent permissions", async () => {
       assert.match(grants,/pui_web/);
       assert.match(grants,/pui_files/);
       await h.restart(ctx);
-      assert.match(await ask('update({name:"Explorer-one",tools:null})'),/fixed at spawn/);
-      assert.match(await ask('update({name:"Explorer-one",location:null})'),/location is fixed at spawn/);
-      assert.match(await ask('update({name:"Explorer-one",model:null})'),/"updated":true/);
+      assert.match(await ask('update({name:"Worker-one",tools:null})'),/tools: unknown field/);
+      assert.match(await ask('update({name:"Worker-one",location:null})'),/location: unknown field/);
+      assert.match(await ask('update({name:"Worker-one",profile:"worker"})'),/profile: unknown field/);
+      assert.match(await ask('update({name:"Worker-one",model:null})'),/"updated":true/);
+      assert.match(h.sections().get("pui-delegation") ?? "",/"profile":"explorer"/);
       assert.match(h.sections().get("pui-delegation") ?? "",/"collected":true/);
       assert.match(h.sections().get("pui-delegation") ?? "",/"parent":"reconciled"/);
-      assert.match(await ask('answer({name:"Explorer-one"})'),/evidence/);
-      assert.match(h.sections().get("pui-delegation") ?? "",/Explorer-one/);
-      assert.match(await ask('stop({name:"Explorer-one"})'),/"stopped":true/);
-      h.respond([fauxAssistantMessage(fauxToolCall("codemode",{code:'console.log(await tools.pi__subagents__tools__spawn({name:"Explorer-two",task:"inspect",wait:true}))'}),{stopReason:"toolUse"}),
+      assert.match(await ask('answer({name:"Worker-one"})'),/evidence/);
+      assert.match(h.sections().get("pui-delegation") ?? "",/Worker-one/);
+      assert.match(await ask('stop({name:"Worker-one"})'),/"stopped":true/);
+      h.respond([fauxAssistantMessage(fauxToolCall("codemode",{code:'console.log(await tools.pi__subagents__tools__spawn({name:"Explorer-two",profile:"explorer",task:"inspect",wait:true}))'}),{stopReason:"toolUse"}),
         fauxAssistantMessage("QUESTION: Which workspace?"),fauxAssistantMessage("done")]);
       await h.ask("pending question",ctx);
       assert.match(h.results().at(-1)!.text,/Which workspace/);
       await h.restart(ctx);
       await ask("list({})");
       assert.match(h.sections().get("pui-delegation") ?? "",/"status":"question"/);
-      h.respond([fauxAssistantMessage(fauxToolCall("codemode",{code:'console.log(await tools.pi__subagents__tools__spawn({name:"Worker-bg",task:"inspect"}))'}),{stopReason:"toolUse"}),
+      h.respond([fauxAssistantMessage(fauxToolCall("codemode",{code:'console.log(await tools.pi__subagents__tools__spawn({name:"background-check",profile:"worker",task:"inspect"}))'}),{stopReason:"toolUse"}),
         fauxAssistantMessage("done"),fauxAssistantMessage("done"),fauxAssistantMessage("done")]);
       await h.ask("background",ctx);
-      assert.match(h.results().at(-1)?.text ?? "",/Worker-bg/);
+      assert.match(h.results().at(-1)?.text ?? "",/background-check/);
       const root = await (await h.harness(ctx)).durable.root(ctx);
       const current = (await root.agent(ctx)).model!;
       const explicitModel = JSON.stringify({ provider: current.provider, model: current.modelId, thinking: "off" });
       h.respond([
-        fauxAssistantMessage(fauxToolCall("codemode",{code:`console.log(await tools.pi__subagents__tools__spawn({name:"Explorer-three",model:${explicitModel},task:"[model: faux-thinking]\\ncheck body",wait:true}))`}),{stopReason:"toolUse"}),
+        fauxAssistantMessage(fauxToolCall("codemode",{code:`console.log(await tools.pi__subagents__tools__spawn({name:"Worker-three",profile:"explorer",model:${explicitModel},task:"[model: faux-thinking]\\ncheck body",wait:true}))`}),{stopReason:"toolUse"}),
         ({messages}) => {
           const content = JSON.stringify(messages);
           assert.doesNotMatch(content, /\[model: faux-thinking\]/);
@@ -301,14 +309,17 @@ test("Roam native nested spawn and persistent permissions", async () => {
           assert.ok(userMessages.length > 0);
           assert.doesNotMatch(JSON.stringify(userMessages), /Inspect local code/);
           const systemMessages = messages.filter(m => m.role === "system");
-          assert.match(JSON.stringify(systemMessages), /Explorer-three: Inspect local code/);
+          const system = JSON.stringify(systemMessages);
+          assert.match(system, /Worker-three/);
+          assert.match(system, /explorer/);
+          assert.match(system, /Inspect local code/);
           return fauxAssistantMessage("clean body");
         },
         fauxAssistantMessage("done"),
       ]);
       await h.ask("strip override with explicit model",ctx);
       assert.match(h.results().at(-1)?.text ?? "",/clean body/);
-      assert.match(await ask(`spawn({name:"Explorer-bad",model:${explicitModel},task:"[model: broken"})`),/Invalid override/);
+      assert.match(await ask(`spawn({name:"Explorer-bad",profile:"explorer",model:${explicitModel},task:"[model: broken"})`),/Invalid override/);
     } finally { await h.close(ctx); }
   } finally { await server.close(ctx); }
 });
@@ -326,8 +337,10 @@ test("PARENT_INSTRUCTIONS and role prompts carry full PUI routing rules adapted 
   assert.match(PARENT_INSTRUCTIONS, /pui_files/);
   assert.match(PARENT_INSTRUCTIONS, /pui_web/);
 
-  const explorer = childPrompt("Explorer-one");
-  const worker = childPrompt("Worker-one");
+  assert.match(PARENT_INSTRUCTIONS, /profile/);
+  assert.doesNotMatch(PARENT_INSTRUCTIONS, /prefixed|Explorer-|Worker-/i);
+  const explorer = childPrompt("explorer");
+  const worker = childPrompt("worker");
   assert.equal(explorer, ROLE_PROMPTS.explorer);
   assert.equal(worker, ROLE_PROMPTS.worker);
   assert.notEqual(explorer, worker);
@@ -349,15 +362,16 @@ test("PARENT_INSTRUCTIONS and role prompts carry full PUI routing rules adapted 
   }
 
   // Fallback keeps 5-field handoff and decision ownership.
-  const fallback = childPrompt("custom");
+  const fallback = childPrompt("custom", new Map([["custom", parseProfileMarkdown("custom", "", "instance")]]));
   assert.match(fallback, /Never choose, recommend, rank, approve, assign severity/);
-  assert.match(childPrompt("Explore-old"), /Only inspect existing state/);
+  assert.match(fallback, /Only inspect existing state/);
   assert.match(fallback, /track status: complete, incomplete, or blocked/);
 });
 
 test("guardSubagentCall blocks child session configure and parent update of location/tools while allowing parent model update", () => {
   assert.match(guardSubagentCall("pi__sessions__session__configure", { model: { provider: "a", modelId: "b" } }, "Worker-1")?.block ?? "", /Subagents cannot change/);
   assert.equal(guardSubagentCall("pi__sessions__session__configure", { model: { provider: "a", modelId: "b" } }, undefined), undefined);
+  assert.match(guardSubagentCall("pi__subagents__tools__update", { name: "Worker-1", profile: "worker" }, undefined)?.block ?? "", /fixed at spawn/);
   assert.match(guardSubagentCall("pi__subagents__tools__update", { name: "Worker-1", tools: null }, undefined)?.block ?? "", /permissions are fixed at spawn/);
   assert.equal(guardSubagentCall("pi__subagents__tools__update", { name: "Worker-1", model: null }, undefined), undefined);
   assert.equal(guardSubagentCall("pi__subagents__tools__update", { name: "Worker-1", model: { provider: "a", model: "b", thinking: "low" } }, undefined), undefined);
@@ -456,32 +470,34 @@ Answer directly.
   assert.equal(profiles.has("main"), false);
   // Case-insensitive instance override replaced global Reviewer.
   assert.equal(profiles.has("Reviewer"), false);
-  const reviewer = resolveProfile("Reviewer-auth", profiles);
+  assert.throws(() => resolveProfile("Reviewer-auth", profiles), /profile/i);
+  const reviewer = resolveProfile("Reviewer", profiles);
   assert.equal(reviewer?.name, "reviewer");
   assert.equal(reviewer?.source, "instance");
   assert.deepEqual(reviewer?.tools, ["read", "pui_files", "load_skill"]);
-  assert.equal(childPrompt("Reviewer-auth", profiles), "Instance reviewer instructions.");
+  assert.equal(childPrompt("Reviewer", profiles), "Instance reviewer instructions.");
 
-  // Longest-prefix match resolves code-reviewer before any shorter prefix.
-  const codeReviewer = resolveProfile("code-reviewer-pr42", profiles);
+  // Hyphenated profile keys use exact matching.
+  const codeReviewer = resolveProfile("code-reviewer", profiles);
   assert.equal(codeReviewer?.name, "code-reviewer");
   assert.equal(codeReviewer?.thinking, undefined);
   assert.equal(codeReviewer?.locked, true);
   // Locked tools cannot be narrowed by caller.
-  assert.deepEqual(tools("code-reviewer-pr42", ["read"], profiles), ["read", "pui_files"]);
+  assert.deepEqual(tools("code-reviewer", ["read"], profiles), ["read", "pui_files"]);
   // Unlocked profile tools can be narrowed by caller.
-  assert.deepEqual(tools("reviewer-1", ["read", "bash"], profiles), ["read"]);
+  assert.deepEqual(tools("reviewer", ["read", "bash"], profiles), ["read"]);
   // tools: none grants empty list.
   assert.deepEqual(tools("EmptyTools", null, profiles), []);
   // Disabled override of Explorer fails closed.
-  assert.throws(() => tools("Explorer-1", null, profiles), /disabled/);
+  assert.throws(() => tools("Explorer", null, profiles), /disabled/);
   // Unknown name mentions configured custom profiles.
   assert.throws(() => tools("Unknown-1", null, profiles), /code-reviewer/);
 
-  const catalog = formatCustomProfilesSection(profiles);
+  const catalog = formatProfilesSection(profiles);
   assert.match(catalog, /code-reviewer: Project code reviewer/);
   assert.match(catalog, /EmptyTools: Pure reasoning agent \(tools: none\)/);
-  assert.doesNotMatch(catalog, /Explorer:/);
+  assert.doesNotMatch(catalog, /explorer:/i);
+  assert.match(catalog, /worker:/);
 
   // Append mode appends CHILD_CHANNELS to body.
   const appended = parseProfileMarkdown("helper", "---\ndescription: Helper\n---\nDo helper work.", "project");
@@ -508,8 +524,8 @@ ${lock}
 ---
 Check the text.
 `);
-    const plugins = [resolve(import.meta.dirname, ".."), resolve("node_modules/@earendil-works/pi-roam/plugins/subagents")];
-    const server = await fixture([plugins[0], TEST_MODEL_PROVIDER]);
+    const plugins = [resolve(import.meta.dirname, ".."), await subagentFixture(t)];
+    const server = await fixture([...plugins, TEST_MODEL_PROVIDER]);
     try {
       const h = await testHarness(server, { plugins, settings: "agent thing" }, ctx);
       try {
@@ -522,19 +538,19 @@ Check the text.
           await h.ask(call, ctx);
           return h.results().at(-1)?.text ?? "";
         }
-        assert.match(await run('spawn({name:"Editor-1",task:"inspect",wait:true})', true), /checked/);
+        assert.match(await run('spawn({name:"scope-1",profile:"editor",task:"inspect",wait:true})', true), /checked/);
         const ledger = h.sections().get("pui-delegation")!.split("Retained subagents: ")[1];
         const choice = JSON.parse(ledger.split("\n")[0])[0].model;
-        const reset = await run('update({name:"Editor-1",model:null})');
+        const reset = await run('update({name:"scope-1",model:null})');
         assert.match(reset, lock ? /locks its thinking/ : /"updated":true/);
         assert.equal(choice.model, "faux-thinking");
         assert.equal(choice.thinking, "high");
         const model = JSON.stringify({ ...choice, thinking: "low" });
-        assert.match(await run(`update({name:"Editor-1",model:${model}})`), lock ? /locks its thinking/ : /"updated":true/);
-        assert.match(await run(`update({name:"Editor-1",model:${JSON.stringify(choice)}})`), /"updated":true/);
-        assert.match(await run(`spawn({name:"Editor-2",task:"inspect",model:${model},wait:true})`, true), /checked/);
+        assert.match(await run(`update({name:"scope-1",model:${model}})`), lock ? /locks its thinking/ : /"updated":true/);
+        assert.match(await run(`update({name:"scope-1",model:${JSON.stringify(choice)}})`), /"updated":true/);
+        assert.match(await run(`spawn({name:"scope-2",profile:"Editor",task:"inspect",model:${model},wait:true})`, true), /checked/);
         const roster = h.sections().get("pui-delegation")!.split("Retained subagents: ")[1];
-        const explicit = JSON.parse(roster.split("\n")[0]).find((row: {name:string}) => row.name === "Editor-2");
+        const explicit = JSON.parse(roster.split("\n")[0]).find((row: {name:string}) => row.name === "scope-2");
         assert.equal(explicit.model.thinking, lock ? "high" : "low");
       } finally {
         await h.close(ctx);
@@ -568,13 +584,13 @@ locked: [model, tools]
 Audit the target and cite exact lines.
 `);
 
-  const plugins = [resolve(import.meta.dirname, ".."), resolve("node_modules/@earendil-works/pi-roam/plugins/subagents"), resolve("plugins/pui-files")];
-  const server = await fixture([plugins[0], plugins[2], TEST_MODEL_PROVIDER]);
+  const plugins = [resolve(import.meta.dirname, ".."), await subagentFixture(t), resolve("plugins/pui-files")];
+  const server = await fixture([...plugins, TEST_MODEL_PROVIDER]);
   try {
     const h = await testHarness(server, { plugins, settings: "agent thing" }, ctx);
     try {
       h.respond([
-        fauxAssistantMessage(fauxToolCall("codemode", { code: 'console.log(await tools.pi__subagents__tools__spawn({ name: "Reviewer-1", task: "Check auth", wait: true, tools: ["bash", "read"] }))' }), { stopReason: "toolUse" }),
+        fauxAssistantMessage(fauxToolCall("codemode", { code: 'console.log(await tools.pi__subagents__tools__spawn({ name: "Worker-audit", profile: "reviewer", task: "Check auth", wait: true, tools: ["bash", "read"] }))' }), { stopReason: "toolUse" }),
         ({ messages }) => {
           const systemText = JSON.stringify(messages.filter(m => m.role === "system"));
           assert.match(systemText, /Audit the target and cite exact lines\./);
@@ -587,13 +603,54 @@ Audit the target and cite exact lines.
       assert.match(h.sections().get("pui-delegation") ?? "", /Reviewer: Read-only audit specialist/);
       assert.match(h.sections().get("pui-delegation") ?? "", /faux-thinking/);
 
-      // Locked model profile refuses parent model update.
+      // The persisted key takes precedence over the misleading name after restart.
+      await h.restart(ctx);
       h.respond([
-        fauxAssistantMessage(fauxToolCall("codemode", { code: 'console.log(await tools.pi__subagents__tools__update({ name: "Reviewer-1", model: null }))' }), { stopReason: "toolUse" }),
+        fauxAssistantMessage(fauxToolCall("codemode", { code: 'console.log(await tools.pi__subagents__tools__update({ name: "Worker-audit", model: null }))' }), { stopReason: "toolUse" }),
         fauxAssistantMessage("done"),
       ]);
       await h.ask("try locked update", ctx);
       assert.match(h.results().at(-1)?.text ?? "", /locks its model/);
+
+      // Reusing an archived name must not carry over its prompt or model lock.
+      const call = (code: string) => fauxAssistantMessage(fauxToolCall("codemode", {
+        code: `console.log(await tools.pi__subagents__tools__${code})`,
+      }), { stopReason: "toolUse" });
+      h.respond([
+        call('stop({name:"Worker-audit",archive:true})'),
+        call('spawn({name:"Worker-audit",profile:"explorer",context:"fork",task:"Inspect files",wait:true})'),
+        ({ messages }) => {
+          const system = JSON.stringify(messages.filter(m => m.role === "system"));
+          assert.match(system, /Inspect local code/);
+          assert.doesNotMatch(system, /Audit the target and cite exact lines/);
+          return fauxAssistantMessage("second audit");
+        },
+        call('update({name:"Worker-audit",model:null})'),
+        call('list({archived:true})'),
+        fauxAssistantMessage("done"),
+      ]);
+      await h.ask("reuse archived name", ctx);
+      const [stop, spawn, update, list] = h.results().slice(-4);
+      assert.match(stop.text, /"stopped":true/);
+      assert.match(spawn.text, /second audit/);
+      assert.match(update.text, /"updated":true/);
+      assert.match(list.text, /"profile":"reviewer"/);
+      assert.match(list.text, /"profile":"explorer"/);
+
+      h.respond([
+        call('spawn({name:"one-shot",profile:"reviewer",task:"Final review",once:true})'),
+        ({ messages }) => {
+          assert.match(JSON.stringify(messages.filter(m => m.role === "system")), /Audit the target and cite exact lines/);
+          return fauxAssistantMessage("last audit");
+        },
+        fauxAssistantMessage("done"),
+      ]);
+      await h.ask("one-shot review", ctx);
+      assert.match(h.results().at(-1)?.text ?? "", /last audit/);
+      const ledger = h.sections().get("pui-delegation")!.split("Retained subagents: ")[1];
+      const oneShot = JSON.parse(ledger.split("\n")[0]).find((row: {name:string}) => row.name === "one-shot");
+      assert.equal(oneShot.profile, "reviewer");
+      assert.equal(oneShot.archived, true);
     } finally {
       await h.close(ctx);
     }

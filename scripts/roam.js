@@ -375,7 +375,7 @@ function launch(command, target, pins, names, brand = true, autostart = {}) {
     if (brand) {
       const branding = verifyBranding(root);
       if (!branding.ok) {
-        console.warn('Warning: branding check failed: ' + branding.problems.join('; '));
+        throw Error('Branding check failed: ' + branding.problems.join('; '));
       }
     }
     if (!probeGit()) {

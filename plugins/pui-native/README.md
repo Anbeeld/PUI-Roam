@@ -2,7 +2,7 @@
 
 ## Working across sessions
 
-Ask the main agent in plain language. For example, “Create a session called Greeting and say hello there.” To refer to a specific session, open **… → Copy ID** beside that session in the Coding sidebar. Paste the UUID into a request such as “Read the last three messages in session …”. Copying the ID grants no access.
+Ask the main agent in plain language. For example, “Create a session called Greeting and say hello there.” For a session visible in the Coding sidebar, open **… → Copy ID** beside its name. Paste the UUID into a request such as “Read the last three messages in session …”. Copying the ID grants no access.
 
 | Task | Tool | Behavior |
 | --- | --- | --- |
@@ -17,7 +17,9 @@ All six tools are available directly. List and read also work in Code Mode. The 
 
 **Where to find the reply.** The receiving agent answers in its own session, even if the sending agent asks it to send a reply back. A message from another agent cannot initiate a new peer action. Open the receiving session or ask the sender to [read the answer](#finding-and-reading-peer-sessions) with `pui_session_read` if it has access.
 
-Creation follows workspace defaults. Shared sessions require Editor on the parent and private sessions require Admin. If the agent lacks access, review Roam’s standard [temporary access request](../../docs/approval-routing-patch.md) and check the requested scope. Typing “Approved” does not grant access.
+The new session inherits the chosen parent’s sharing defaults and [app assignment](../../docs/app-roles-patch.md#which-workspaces-inherit-a-role). A new session directly under Global defaults to Coding, even when the requesting session belongs to another app. If you specify a model, choose a [provider account](../../docs/app-roles-patch.md#provider-app-access) available in the parent workspace and allowed in the new session’s app.
+
+Shared sessions require Editor on the parent and private sessions require Admin. If the agent lacks access, review Roam’s standard [temporary access request](../../docs/approval-routing-patch.md) and check the requested scope. Typing “Approved” does not grant access.
 
 Sending requires Agent to agent messaging. An open inbox on the same network can accept a message without additional access. Roam can also allow delivery through a one-use reply grant or Admin access covering the target. In each case, a person must initiate the send. Reading a transcript does not guarantee permission to send.
 
@@ -70,7 +72,7 @@ The old `PUI` commands no longer authorize actions. Update saved commands using 
 
 ## Finding and reading peer sessions
 
-When the target is unknown, `pui_session_list` returns readable peer session IDs and names in ID order. Pass `query` to filter by name. Each page checks up to `limit` candidates (1–50, default 50). Pass `next` as `cursor` even after an empty page. Cursors are opaque, scoped to the caller and discarded on restart or eviction. The Agent to agent messaging directory uses separate rules.
+Peer discovery and reading use the calling agent’s access across apps, independent of the [sidebar filter](../../docs/app-navigation-patch.md). When the target is unknown, `pui_session_list` returns readable peer session IDs and names in ID order. Pass `query` to filter by name. Each page checks up to `limit` candidates (1–50, default 50). Pass `next` as `cursor` even after an empty page. Cursors are opaque, scoped to the caller and discarded on restart or eviction. The Agent to agent messaging directory uses separate rules.
 
 The main agent reads transcripts with `pui_session_read` through Roam's server facet. Only `session` is required.
 

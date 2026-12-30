@@ -1,21 +1,13 @@
 import { pluginFile } from "@earendil-works/chord/plugins";
 import { readFileSync, statSync } from "node:fs";
 import { basename, dirname, join } from "node:path";
-import { arr, contribute, defineFacet, obj, oneOf, opt, str } from "@earendil-works/pi-roam/v1";
-import { defineDocFamily, defineExtension, GenerationTask, hook, LiveDoc, ToolTask, type HookApi, type Cursor, type EntryId } from "@earendil-works/pi-roam/v1/worker";
+import { arr, contribute, defineFacet, obj, oneOf, opt, type PiRoamPrincipal, type StoreSelf, str } from "@earendil-works/pi-roam/v1";
+import { defineExtension, GenerationTask, hook, LiveDoc, ToolTask, type HookApi, type Cursor, type EntryId } from "@earendil-works/pi-roam/v1/worker";
 import { defineTool, HarnessPlugins, SessionHarness } from "@earendil-works/pi-roam/v1/worker/harness";
-import { apply, assistant, COMPLETE, DEFAULT_GOAL_CONFIG, parseGoalConfig, type GoalConfig, type State } from "./state.ts";
+import { assistant, COMPLETE, DEFAULT_GOAL_CONFIG, parseGoalConfig, type GoalConfig, type State } from "./state.ts";
 import { goalsPlugin } from "./plugin.ts";
 import { goalContext, SUMMARY_LIMIT } from "./evidence.ts";
-
-// Only the defaults are missing from the transcript. Keep the start command
-// (including explicit flags) and all review and confirmation events there.
-const starts = defineDocFamily({
-  kind: goalsPlugin.id("starts"), version: 1, family: true,
-  scope: "conversation", history: "latest", fork: "initial",
-  initial: (defaults: GoalConfig) => defaults,
-  checkpointWhen: () => true,
-});
+import { replay, serveGoalStatus, starts } from "./status.ts";
 
 function managedRoot(file = pluginFile) {
   try {
@@ -106,7 +98,12 @@ function prompt({goal, notice, lock}: State) {
   return ["Goal state, goal_id " + goal.id, JSON.stringify(goalContext(goal)), instruction].join("\n");
 }
 
-export default defineFacet((host) => contribute(host, goalsPlugin.id("guard"), (self) => {
+export default defineFacet(host => {
+  serveGoalStatus(host);
+  contribute(host, goalsPlugin.id("guard"), installGuard);
+});
+
+function installGuard(self: StoreSelf<PiRoamPrincipal>) {
   const harness = self.registry(SessionHarness);
   const opened = Date.now();
   const cache = new Map<number, {last: number; state: State}>();
@@ -142,30 +139,7 @@ export default defineFacet((host) => contribute(host, goalsPlugin.id("guard"), (
   // Every worker starts empty. Read only the delta after that, including tool failures and interruptions.
   async function read(api: HookApi, ctx: Parameters<HookApi["agent"]>[0]) {
     const prior = cache.get(api.conversationId);
-    let last = prior?.last ?? 0;
-    const from = (last + 1) as EntryId;
-    const state: State = prior ? structuredClone(prior.state) : {};
-    let cursor: Cursor | undefined;
-    do {
-      const page = await api.entries({order: "ascending", minEntryId: from}, 64, cursor, ctx);
-      for (const entry of page.items) {
-        last = entry.id;
-        if (entry.conversationId !== api.conversationId) continue;
-        const witnessed = (entry.model?.[0]?.timestamp ?? 0) >= opened;
-        // Recognize successful starts with the same parser used for replay.
-        // Edits have a new ID but retain the existing goal's settings.
-        const previous = state.goal;
-        apply(state, entry, witnessed);
-        if (state.goal !== previous && (!previous || previous.phase === "complete" || previous.phase === "stopped")) {
-          const config = await defaults(api, ctx, entry.id);
-          if (config) {
-            state.goal = previous;
-            apply(state, entry, witnessed, config);
-          }
-        }
-      }
-      cursor = page.next;
-    } while (cursor);
+    const {last, state} = await replay(api, api.conversationId, ctx, prior, opened, id => defaults(api, ctx, id));
     if ((cache.get(api.conversationId)?.last ?? 0) < last) cache.set(api.conversationId, {last, state});
     return state;
   }
@@ -223,6 +197,4 @@ export default defineFacet((host) => contribute(host, goalsPlugin.id("guard"), (
       }),
     ],
   })]);
-}));
-
-
+}

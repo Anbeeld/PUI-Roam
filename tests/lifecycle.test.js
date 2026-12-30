@@ -95,8 +95,14 @@ test('update, start and doctor reject mismatched pi-web-access and @playwright/m
   writeFileSync(join(fake, 'package.json'), JSON.stringify(pkg));
   for (const file of [
     'roam.js', 'target.js', 'lifecycle.js', 'archive.js', 'branding.js', 'approval-routing.js',
-    'role-grants.js', 'role-requests.js', 'role-ui.js', 'model-visibility.js', 'usage-footer.js',
-    'project-policy.js', 'project-identity.js', 'project-web.js',
+    'role-grants.js', 'role-requests.js', 'role-ui.js', 'model-visibility.js', 'usage-footer.js', 'goal-strip.js',
+    'project-policy.js', 'project-identity.js', 'project-web.js', 'subagent-profiles.js',
+    'app-role-management.js', 'app-registry.js', 'app-roles.js', 'app-gate.js', 'app-role-ui.js',
+    'provider-apps.js', 'provider-app-ui.js',
+    'app-messages.js', 'app-navigation-settings.js', 'app-navigation.js', 'app-navigation-web.js',
+    'app-boundary.js', 'elevation-fallback.js', 'grant-revoke.js', 'app-boundary-ui.js', 'provider-move.js',
+    'app-ownership.js', 'app-write-policy.js', 'app-provider-policy.js', 'app-transfer.js', 'app-transfer-ui.js',
+    'app-action-ui.js', 'app-registry-settings.js',
     'usage-provider.js', 'icons.js', 'autostart.js', 'standalone.js', 'config-schemas.js',
   ]) {
     copyFileSync(join(repo, 'scripts', file), join(fake, 'scripts', file));

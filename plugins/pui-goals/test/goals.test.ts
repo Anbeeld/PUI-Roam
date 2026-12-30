@@ -23,7 +23,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { apply, assistant, DEFAULT_GOAL_CONFIG, parseGoalConfig, type State } from "../state.ts";
 import { loadGoalConfig } from "../worker.ts";
-import { goalSuggestions } from "../web.ts";
+import { goalSuggestions } from "../suggestions.ts";
 
 test("slash suggestions insert goal commands without confirming an exception", () => {
   const picks = (query: string) => goalSuggestions(query).map(item => item.insert);

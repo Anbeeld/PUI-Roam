@@ -61,7 +61,9 @@ test('lower approval forms constrain duration and target, label grants and allow
   assert.match(form, /value !== "takeBack"/);
   assert.match(form, /form\.answer\(\{ until: epochPlus\(epochNow\(\), SPANS\[end\]\) \}\)/);
   assert.doesNotMatch(form, /where:|NO_TIME/);
-  assert.match(form, /takeBackRequest\(\{ request: form.request \}/);
+  const card = source('plugins/things/request-card.tsx');
+  assert.match(card, /useHeld\(Request, \{ request \}, \[\]\)/);
+  assert.match(card, /access\.revokeGrant\(\{\}, ctx\)/);
   assert.match(source('plugins/things/web.tsx'), /requestForm\(self, PuiElevations\[role\], TemporaryForm/);
   assert.match(source('plugins/coding/session-elevated.tsx'), /row\.role \?\? "admin"/);
 });

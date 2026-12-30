@@ -24,16 +24,18 @@ same kind share a list even if their names differ.
 
 Visibility controls the UI. It leaves provider credentials, `models.json`,
 agent tools and permissions unchanged. A hidden model can still be used
-by an agent or an existing session. Use separate access controls if you
-need to prevent use.
+by an agent or an existing session while the provider is authorized.
+To restrict an account to particular apps, set
+[provider app access](app-roles-patch.md#provider-app-access).
 
 ## Maintenance
 
 The [PUI patch](../scripts/model-visibility.js) connects Pi Roam 1.12.0's
 provider settings and model selectors to the [web plugin](../plugins/pui-model-visibility/web.tsx).
-It keeps the full catalog for details about the current model and filters
-the choices separately. Without the plugin, the native UI offers the full
-catalog and omits the checkboxes.
+For each available account, it keeps the full catalog for details about
+the current model and filters the choices separately. Without the plugin,
+the UI omits the checkboxes and offers every model on those accounts.
+Workspace permissions and provider app restrictions still apply.
 
 The [installer](../scripts/branding.js) applies the patch during setup and
 offline update. Restart the PUI-launched server to rebuild the web bundle.

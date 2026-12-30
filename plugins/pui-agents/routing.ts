@@ -1,5 +1,5 @@
 import { createPuiModelResolver } from "./resolver.ts";
-import { isFieldLocked, resolveProfile, type CustomAgentProfile } from "./profiles.ts";
+import { isFieldLocked, resolveProfile, type Profiles } from "./profiles.ts";
 import type { Model } from "@earendil-works/pi-roam/v1/worker";
 
 const resolver = createPuiModelResolver();
@@ -47,41 +47,17 @@ export function thinking(model: Available, requested:string) {
   return levels.slice(0, levels.indexOf(requested)+1).reverse().find(level => supported.includes(level)) ?? supported[0] ?? "off";
 }
 
-const local = ["read", "pui_files", "bash", "load_skill"];
-export const roles = {
-  explorer: [...local, "pui_web"],
-  worker: [...local, "edit", "write"]
-};
-export function role(name: string) {
-  const match = /^(explorer|worker)(?:[-_:].+)?$/i.exec(name);
-  if (!match) throw Error("Use an Explorer- or Worker-prefixed subagent name");
-  return match[1].toLowerCase() as keyof typeof roles;
-}
-
-export function tools(name: string, requested: unknown, profiles?: ReadonlyMap<string, CustomAgentProfile>) {
-  const custom = resolveProfile(name, profiles);
-  if (custom) {
-    if (!custom.enabled) throw Error(`Subagent profile "${custom.name}" is disabled`);
-    if (isFieldLocked(custom, "tools")) return [...custom.tools];
-    return Array.isArray(requested) ? custom.tools.filter(tool => requested.includes(tool)) : [...custom.tools];
-  }
-  let builtIn: keyof typeof roles;
-  try {
-    builtIn = role(name);
-  } catch {
-    const enabledCustom = profiles ? [...profiles.values()].filter(p => p.enabled).map(p => p.name) : [];
-    const suffix = enabledCustom.length ? ` or a configured custom profile (${enabledCustom.join(", ")})` : "";
-    throw Error("Use an Explorer- or Worker-prefixed subagent name" + suffix);
-  }
-  const allowed = roles[builtIn];
-  return Array.isArray(requested) ? allowed.filter(tool => requested.includes(tool)) : allowed;
+export function tools(key: string, requested: unknown, profiles?: Profiles) {
+  const profile = resolveProfile(key, profiles);
+  if (isFieldLocked(profile, "tools")) return [...profile.tools];
+  return Array.isArray(requested) ? profile.tools.filter(tool => requested.includes(tool)) : [...profile.tools];
 }
 
 const DECISION_OWNERSHIP_SENTENCE =
   "The parent owns critical-path execution, architecture, planning, ranking, severity, acceptance, verdicts, synthesis, integration, verification, and final response. Never choose, recommend, rank, approve, assign severity, or decide what to use or port. If asked, return only supporting evidence and mark the decision out of scope.";
 
 const CHILD_CHANNELS =
-  "Stay within scope and never delegate. Use pi__subagents__tools__send with to:\"main\" only for material updates. Do not call spawn, update, or stop, and do not call pi__sessions__session__configure to change model, thinking, or location. For a blocking question, end your turn with a final reply beginning QUESTION: and wait for direction.";
+  "Stay within scope and never delegate. Use pi__subagents__tools__send with to:\"main\" only for material updates. Do not call spawn, update, or stop, and do not call pi__sessions__session__configure to change model, thinking, or location. For a blocking question, end your turn with a final reply beginning QUESTION: and wait for direction. When a structured reply is required, use the reply tool and follow its schema.";
 
 export const PARENT_INSTRUCTIONS = [
   "Launch background agents for substantial independent concurrent work. Keep main's work disjoint. Collect and check coverage before reuse.",
@@ -89,11 +65,9 @@ export const PARENT_INSTRUCTIONS = [
   "- Default: delegate only with substantial disjoint main work or at least two independent concurrent children; otherwise stay in main. Complexity, tools, context, locality, or fit never qualify.",
   "- Preassign one owner per evidence question or change, exclusions, coverage, output, and stop; name concurrent main work. Shared files require distinct questions; otherwise merge tracks.",
   "- After dispatch, do reserved main work before waiting; revalidate child evidence only after collection. No parallel duplicate investigations, edits, or checks.",
-  "- Default is background; foreground (wait: true or once: true) requires explicit user request, not profile naming. Tracks must be independent, write-disjoint, and childless.",
-  "- Give each child a unique prefixed name. Preflight inputs and available tools before spawn or send.",
-  "- Explorer- inspects code, Git and web sources and runs read-only checks. Specify inputs, sources and required coverage. Use pui_files for file search and pui_web for web research when offered.",
-  "- Worker- handles scoped local execution, including edits, builds and tests. Specify owned files, constraints and required validation.",
-  "- Omit model unless explicitly requested. To override model and keep default thinking, begin task with [model: provider/id] on its own line and omit model. Tools and location are fixed at spawn. Use pi__subagents__tools__update({name, model}) to switch an existing child’s model and thinking when profile locks permit.",
+  "- Default is background; foreground (wait: true or once: true) requires explicit user request. Tracks must be independent, write-disjoint, and childless.",
+  "- Give each child a unique descriptive name and explicitly select an available profile at spawn. Names never select profiles. Preflight inputs and tools. Use pui_files for file search and pui_web for web research when offered.",
+  "- Omit model unless explicitly requested. To override model and keep default thinking, begin task with [model: provider/id] on its own line and omit model. Profile, tools and location are fixed at spawn. Use pi__subagents__tools__update({name, model}) to switch an existing child’s model and thinking when profile locks permit.",
   "- Use pui_collect({id}) for each terminal report to register collection and recover partial output. Collect before dependent work. Coverage evidence, not completion labels, establishes completion. Missing status/coverage, errors, empty output, aborts, stops, or residual work are incomplete. Retry/reassign only with new evidence.",
   "- Use pi__subagents__tools__list({archived:true}) and pi__subagents__tools__answer({name}) to recover status. Answer pending questions via pi__subagents__tools__send; updates and questions are interim. Otherwise resume with send only with new direction after both gates; sole-critical-path follow-ups stay in main. Use pi__subagents__tools__stop to abort obsolete active work.",
 ].join("\n");
@@ -105,7 +79,7 @@ const CHILD_GUIDANCE = [
   "Report status, scope coverage, outcome or findings, concrete references or check results, and gaps or blockers. Be brief."
 ].join("\n");
 
-export const ROLE_PROMPTS: Record<keyof typeof roles, string> = {
+export const ROLE_PROMPTS: Record<string, string> = {
   explorer: `Inspect local code, Git revisions or web sources. The bash tool is unrestricted. Run only read-only commands and checks. Do not create, edit, or delete project files, alter shared Git state, or mutate external services. Stop and report if the task requires state changes. Cite the revisions and sources you used.
 ${CHILD_GUIDANCE}`,
 
@@ -125,17 +99,11 @@ Final handoff: Return all fields (none if empty):
 - unfinished requirements or missing coverage;
 - blockers, conflicts, or remaining risks.`;
 
-export function childPrompt(name: string, profiles?: ReadonlyMap<string, CustomAgentProfile>): string {
-  const custom = resolveProfile(name, profiles);
-  if (custom) {
-    if (!custom.systemPrompt) return FALLBACK_CHILD_PROMPT;
-    return custom.promptMode === "replace" ? custom.systemPrompt : `${custom.systemPrompt}\n\n${CHILD_CHANNELS}`;
-  }
-  try {
-    return ROLE_PROMPTS[role(name)];
-  } catch {
-    return FALLBACK_CHILD_PROMPT;
-  }
+export function childPrompt(key: string, profiles?: Profiles): string {
+  const profile = resolveProfile(key, profiles);
+  if (profile.source === "builtin") return ROLE_PROMPTS[profile.name];
+  if (!profile.systemPrompt) return FALLBACK_CHILD_PROMPT;
+  return profile.promptMode === "replace" ? profile.systemPrompt : `${profile.systemPrompt}\n\n${CHILD_CHANNELS}`;
 }
 
 export type AdmissionState = {

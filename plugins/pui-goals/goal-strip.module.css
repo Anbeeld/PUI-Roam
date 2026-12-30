@@ -1,0 +1,114 @@
+.strip {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto auto;
+  align-items: center;
+  gap: var(--semantic-dimension-space-gap-medium);
+  padding: var(--semantic-dimension-space-padding-small);
+  padding-inline-start: var(--semantic-dimension-space-padding-medium);
+  border-radius: var(--semantic-dimension-radius-small);
+  background: var(--semantic-color-background-fill-secondary);
+  color: var(--semantic-color-text-primary);
+  font: var(--semantic-typography-ui-secondary);
+}
+
+.label {
+  font-weight: var(--semantic-font-weight-ui-selected);
+  white-space: nowrap;
+}
+
+.label svg {
+  display: inline-block;
+  margin-inline-end: var(--semantic-dimension-space-gap-small);
+  vertical-align: calc(0.5cap - 9px);
+}
+
+.objective {
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.details,
+.status {
+  display: flex;
+  align-items: center;
+  gap: var(--semantic-dimension-space-gap-small);
+}
+
+.details {
+  gap: var(--semantic-dimension-space-gap-medium);
+  color: var(--semantic-color-text-secondary);
+}
+
+.status::before {
+  content: "";
+  transform: translateY(-1px);
+  inline-size: 6px;
+  block-size: 6px;
+  border-radius: 50%;
+  background: var(--semantic-color-text-positive);
+}
+
+.strip[data-goal="paused"] .status::before {
+  background: currentColor;
+}
+
+.strip[data-goal="blocked"] .status::before {
+  background: var(--semantic-color-text-warning);
+}
+
+.time {
+  font-variant-numeric: tabular-nums;
+}
+
+.control {
+  display: grid;
+  place-items: center;
+  padding: 0;
+  inline-size: 24px;
+  aspect-ratio: 1;
+  border: 1px solid var(--semantic-color-border-primary);
+  border-radius: var(--semantic-dimension-radius-small);
+  color: inherit;
+  background: transparent;
+  cursor: pointer;
+}
+
+.control:hover:enabled {
+  background: var(--semantic-color-background-fill-secondary-hover);
+}
+
+.control:disabled {
+  cursor: default;
+  opacity: 0.55;
+}
+
+.note {
+  grid-column: 1 / -1;
+  color: var(--semantic-color-text-warning);
+  overflow-wrap: anywhere;
+}
+
+/* Elanor's composer panel is a size container, including in narrow split views. */
+@container (inline-size < 32rem) {
+  .strip {
+    grid-template-columns: auto minmax(0, 1fr) auto;
+    row-gap: var(--semantic-dimension-space-gap-x-small);
+  }
+
+  .details {
+    grid-column: 1 / 3;
+    flex-wrap: wrap;
+    row-gap: 0;
+  }
+
+  .status::before {
+    /* Center the dot in the same 18px column as the goal icon. */
+    margin-inline: 6px;
+  }
+
+  .control {
+    grid-column: 3;
+    grid-row: 1 / 3;
+  }
+}

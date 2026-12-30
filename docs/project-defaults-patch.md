@@ -7,13 +7,13 @@ In Global or project settings, expand **Project defaults**, directly above **Ses
 
 On first startup with this patch, PUI Roam copies the Global session sharing preference once. Fresh installations start with sharing on. Later changes to either switch leave the other unchanged. Changing the default does not change access to existing projects or sessions.
 
-An Admin can set a different default inside a project. Nested projects follow the nearest setting. Choose **Use parent setting** to remove a local override.
+An Admin can set a different default inside a project. Nested projects follow the nearest setting along the workspace path. [Moving a project to another app](app-roles-patch.md#moving-to-another-app) keeps that path and its sharing defaults. Choose **Use parent setting** to remove a local override.
 
 ## Creating a project
 
 Editors follow the effective default. Admins can check or clear **Private** for an individual project. A person creating a project manually gets Roam's usual Admin role on the new project.
 
-Agents should omit `private` to follow the default. Editor access at the parent is enough for either default. Overriding it requires both the initiating person and the agent to have Admin access there.
+Agents should omit `private` to follow the default. They need at least Editor at the parent for either default. Overriding the default requires both the initiating person and the agent to have Admin access there. Agents create projects in the parent's app, subject to [app restrictions](app-roles-patch.md#top-level-workspace-actions).
 
 For a private project, Roam verifies who initiated the active creation call. After [temporary access approval](approval-routing-patch.md), it can trace a matching approval notice back to the original instruction. Approving access does not make someone the creator. If attribution is missing or ambiguous, send a fresh instruction from a signed-in Editor or Admin.
 

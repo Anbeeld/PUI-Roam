@@ -8,26 +8,35 @@ Omitting the role still requests Admin for compatibility.
 | --- | --- | --- |
 | `viewer` | Read a private peer transcript | The peer session itself, the requesting session or an ancestor of the requesting session |
 | `participant` | Use and edit content where the operation permits agents | The requesting session or an ancestor |
-| `editor` | Create a shared session or an ordinary project | The requesting session or an ancestor, such as the new project's parent |
-| `admin` | Manage sharing or create a private session or project as an agent | The requesting session or an ancestor |
+| `editor` | Create a shared session or follow Project defaults | The requesting session or an ancestor, such as the new project's parent |
+| `admin` | Manage sharing, create a private session or override Project defaults | The requesting session or an ancestor |
 
-Roles do not override people-only actions, machine requirements or model
-availability. A human Editor can create a private project directly.
+Roles do not override people-only actions, [app restrictions](app-roles-patch.md#top-level-workspace-actions),
+machine requirements or model availability. When [Project defaults](project-defaults-patch.md)
+specify private projects, a human Editor can create one directly or ask an
+agent with Editor access to do so. Overriding the default requires both
+the initiating person and the agent to have Admin at the parent.
 
 ## Who can answer
 
 For a new elevation request, a person with the requested role or higher **at
 the target** can approve that role for the requesting session's agents.
-This includes a Viewer approving Viewer. Standing sharing permissions do
-not change.
+This includes a Viewer approving Viewer. An [app Admin](app-roles-patch.md)
+can approve Admin in a project or session that inherits that role, including
+a private one. An app role alone cannot authorize a request at Global.
+The target must be a workspace, even when an app supplies the approver's role.
+Standing sharing permissions do not change.
 
 1. If one person initiated the turn and qualifies, only they get the actionable request.
 2. Otherwise all eligible people there, including eligible Owners, can respond.
    The first valid approval or decline settles it for everyone.
 
 A receipt means the request was submitted. Access starts only on approval.
-The server rechecks eligibility at response time. Retries and pending requests
-for the same role, requester and target keep their original recipients.
+The server rechecks eligibility at response time. Retrying the same pending
+request keeps its ID. As long as one recipient can still answer, the audience
+stays the same. If nobody can answer, for example after an app role changes,
+the server [adds the people now eligible at the target](../scripts/elevation-fallback.js)
+to that request. This applies only to pending agent elevation requests.
 
 This [routing preference](../scripts/approval-routing.js) also applies to
 implicit first-response Admin requests from agent tools outside elevation.
@@ -59,10 +68,28 @@ but delivery fails, use the new session ID to retry just the message.
 
 Viewer, Participant and Editor grants have a fixed target and last at most
 seven days. A lower grant cannot replace a stronger temporary grant, bypass
-an explicit None or inherit through a private boundary. The giver can revoke
-the grant from the resolved request. The agent can release access with
+an explicit None or inherit through a private boundary. Admin retains
+Roam's duration, scope and renewal choices.
+
+Changing the approver's role does not end an existing grant. To take back
+a grant you issued, open the resolved request and choose **Revoke if still active**.
+If you can no longer open the app or workspace, use the account menu →
+**Your preferences → Temporary grants**. Each page shows your approvals from
+up to 25 closed requests. Choose **Older requests** even if the current page
+shows no grants.
+
+If you approved a project request for just one session, the grant can
+survive when the session moves and the original project is deleted.
+Under **Temporary grants**, look for **Admin grants without request history**.
+This list shows only your own unexpired grants, identified by the time you
+granted access and the request ID. It omits workspace and recipient names.
+Choose **Revoke if still active** to end that grant.
+
+The server [checks the issuer and request ID](../scripts/grant-revoke.js)
+and leaves any replacement grant intact. You can revoke an Admin grant while
+the session is archived. Restoring the session won't restore that grant.
+The agent can release access with
 `drop_elevation`. Ending temporary access leaves standing roles intact.
-Admin retains Roam's duration, scope and renewal choices.
 
 When any temporary role expires, the session’s main conversation shows the
 notice. An active run receives it as a steer. If the conversation is idle,
@@ -87,6 +114,8 @@ instance data. `npm run rollback` swaps managed plugins only.
 
 On upstream upgrades, recheck the role resolver, request types, tool
 registration, approval UI and both bundles. Run `npm test` for
-[routing](../tests/approval-routing.test.js), [requests](../tests/role-requests.test.js),
+[routing](../tests/approval-routing.test.js), [fallback](../tests/elevation-fallback.test.js),
+[revocation](../tests/grant-revoke.test.js), [surviving grants](../tests/surviving-grant.test.js),
+[requests](../tests/role-requests.test.js),
 [grants](../tests/role-grants.test.js), [expiry delivery](../tests/project-identity.test.js), [UI](../tests/role-ui.test.js)
 and [installer checks](../tests/branding.test.js).

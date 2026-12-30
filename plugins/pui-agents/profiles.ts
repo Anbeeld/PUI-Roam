@@ -7,7 +7,7 @@ import { basename, join } from "node:path";
 export type LockableField = "model" | "thinking" | "tools";
 export type LockDeclaration = true | LockableField[];
 
-export interface CustomAgentProfile {
+export interface AgentProfile {
   name: string;
   displayName?: string;
   description: string;
@@ -18,7 +18,7 @@ export interface CustomAgentProfile {
   systemPrompt: string;
   locked?: LockDeclaration;
   enabled: boolean;
-  source: "global" | "instance" | "project";
+  source: "global" | "instance" | "project" | "builtin";
 }
 
 export const DEFAULT_CUSTOM_TOOLS = ["read", "pui_files", "load_skill", "bash", "edit", "write"] as const;
@@ -29,7 +29,7 @@ const PROFILE_NAME_RE = /^[A-Za-z0-9][A-Za-z0-9._-]{0,63}$/;
 const KEY_LINE = /^([A-Za-z0-9_-]+):(?:[ \t]*(.*))?$/;
 const MAX_PROFILE_BYTES = 64 * 1024;
 
-export function isFieldLocked(profile: CustomAgentProfile, field: LockableField): boolean {
+export function isFieldLocked(profile: AgentProfile, field: LockableField): boolean {
   if (profile.locked === true) return true;
   return Array.isArray(profile.locked) && profile.locked.includes(field);
 }
@@ -177,8 +177,8 @@ function nonEmptyString(value: string | string[] | undefined): string | undefine
 export function parseProfileMarkdown(
   name: string,
   content: string,
-  source: CustomAgentProfile["source"],
-): CustomAgentProfile {
+  source: AgentProfile["source"],
+): AgentProfile {
   const { fields, body } = parseFrontmatter(content);
   const tools = parseList(fields.get("tools")) ?? [...DEFAULT_CUSTOM_TOOLS];
   const rawThinking = nonEmptyString(fields.get("thinking"));
@@ -206,8 +206,8 @@ function statSafe(path: string) {
 
 function loadFromDir(
   dir: string | undefined,
-  source: CustomAgentProfile["source"],
-  profiles: Map<string, CustomAgentProfile>,
+  source: AgentProfile["source"],
+  profiles: Map<string, AgentProfile>,
 ): void {
   if (!dir) return;
   const dirStat = statSafe(dir);
@@ -234,7 +234,7 @@ function loadFromDir(
   }
 }
 
-function addProfile(profiles: Map<string, CustomAgentProfile>, profile: CustomAgentProfile) {
+function addProfile(profiles: Map<string, AgentProfile>, profile: AgentProfile) {
   for (const existing of profiles.keys()) {
     if (existing.toLowerCase() === profile.name.toLowerCase()) {
       profiles.delete(existing);
@@ -245,7 +245,7 @@ function addProfile(profiles: Map<string, CustomAgentProfile>, profile: CustomAg
 }
 
 // Project paths belong to the execution machine, which can differ from the worker host.
-async function loadProjectProfiles(env: ExecutionEnv, profiles: Map<string, CustomAgentProfile>, ctx: Context) {
+async function loadProjectProfiles(env: ExecutionEnv, profiles: Map<string, AgentProfile>, ctx: Context) {
   const root = await env.canonicalPath(env.cwd, ctx);
   if (!root.ok) return;
   const dir = await env.joinPath([root.value, ".pi", "agents"], ctx);
@@ -293,41 +293,54 @@ export async function loadCustomProfiles(options: {
   env?: ExecutionEnv;
   configDir?: string;
   globalDir?: string;
-}, ctx: Context): Promise<Map<string, CustomAgentProfile>> {
-  const profiles = new Map<string, CustomAgentProfile>();
+}, ctx: Context): Promise<Map<string, AgentProfile>> {
+  const profiles = new Map<string, AgentProfile>();
   loadFromDir(options.globalDir ?? defaultGlobalAgentsDir(), "global", profiles);
   if (options.configDir) loadFromDir(join(options.configDir, "agents"), "instance", profiles);
   if (options.env) await loadProjectProfiles(options.env, profiles, ctx);
   return profiles;
 }
 
-export function resolveProfile(
-  spawnName: string,
-  profiles?: ReadonlyMap<string, CustomAgentProfile>,
-): CustomAgentProfile | undefined {
-  if (!profiles || profiles.size === 0) return undefined;
-  const lower = spawnName.toLowerCase();
-  let best: CustomAgentProfile | undefined;
-  for (const profile of profiles.values()) {
-    const key = profile.name.toLowerCase();
-    if (lower === key) return profile;
-    if (lower.startsWith(key) && /^[-_:]/.test(lower.slice(key.length))) {
-      if (!best || key.length > best.name.length) best = profile;
-    }
-  }
-  return best;
+const local = ["read", "pui_files", "bash", "load_skill"];
+const builtin = { source:"builtin", enabled:true, promptMode:"replace", systemPrompt:"" } as const;
+const builtins: AgentProfile[] = [
+  { ...builtin, name:"explorer", tools:[...local, "pui_web"],
+    description:"Inspect code, Git and web sources and run read-only checks. Specify inputs, sources and coverage." },
+  { ...builtin, name:"worker", tools:[...local, "edit", "write"],
+    description:"Execute scoped local work, including edits, builds and tests. Specify owned files, constraints and validation." },
+];
+
+export type Profiles = ReadonlyMap<string, AgentProfile>;
+
+function catalog(profiles?: Profiles) {
+  const entries = new Map(builtins.map(profile => [profile.name, profile]));
+  for (const profile of profiles?.values() ?? []) entries.set(profile.name.toLowerCase(), profile);
+  return [...entries.values()].filter(profile => profile.enabled);
 }
 
-export function formatCustomProfilesSection(profiles?: ReadonlyMap<string, CustomAgentProfile>): string {
-  if (!profiles || profiles.size === 0) return "";
-  const enabled = [...profiles.values()].filter((profile) => profile.enabled);
-  if (enabled.length === 0) return "";
-  const lines = [
-    "Custom subagent profiles (spawn with exact name or <Profile>-<suffix>; custom overrides replace built-ins of the same name):",
-  ];
-  for (const profile of enabled) {
+export function findProfile(key: string, profiles?: Profiles) {
+  const lower = key.toLowerCase();
+  return (profiles && [...profiles.values()].find(p => p.name.toLowerCase() === lower))
+    ?? builtins.find(p => p.name === lower);
+}
+
+export function resolveProfile(key: unknown, profiles?: Profiles): AgentProfile {
+  if (typeof key !== "string" || !key.trim()) throw Error("A subagent profile is required");
+  const profile = findProfile(key, profiles);
+  if (!profile) {
+    const available = catalog(profiles).map(p => p.name).join(", ") || "none";
+    throw Error(`Unknown or unavailable subagent profile "${key}". Available profiles: ${available}`);
+  }
+  if (!profile.enabled) throw Error(`Subagent profile "${profile.name}" is disabled`);
+  return profile;
+}
+
+export function formatProfilesSection(profiles?: Profiles): string {
+  const lines = ["Available subagent profiles (use the exact key, case-insensitive):"];
+  for (const profile of catalog(profiles)) {
     const toolText = profile.tools.length > 0 ? profile.tools.join(", ") : "none";
     lines.push(`- ${profile.name}: ${profile.description} (tools: ${toolText})`);
   }
+  if (lines.length === 1) lines.push("None enabled. Do not spawn.");
   return lines.join("\n");
 }

@@ -1,26 +1,26 @@
 import { defineFacet, Translations } from "@earendil-works/pi-roam/v1";
-import { rankLabel } from "@earendil-works/pi-roam/v1/mentions";
-import { composerPart, type TextItem, type TextSourceProps } from "@earendil-works/pi-roam/v1/web/transcript";
-import { useEffect } from "react";
+import { componentOf, Components, plugin, useAction, useHeld } from "@earendil-works/pi-roam/v1/web";
+import { composerPart, type ComposerProps, type SessionComposerProps, type TextSourceProps } from "@earendil-works/pi-roam/v1/web/transcript";
+import { createElement, useEffect } from "react";
+import { GoalStatus } from "./contract.ts";
+import { GoalStrip } from "./goal-strip.tsx";
+import { goalSuggestions } from "./suggestions.ts";
 import { goalsPlugin } from "./plugin.ts";
 
 const messages = goalsPlugin.messages({ en: { title: "Goals" } });
-const commands = [
-  ["goal ", "Add an objective or send for status"],
-  ["goal edit ", "Change the objective, budget or review settings"],
-  ["goal pause", "Pause the current goal"],
-  ["goal resume", "Resume a paused goal"],
-  ["goal status", "Check progress"],
-  ["goal stop", "Stop without completing the goal"],
-  // The person must read the offer and type the separate confirmation.
-  ["goal finish-unreviewed", "Request an exception for a paused proposal"],
-] as const;
+const strip = plugin("pui.goals").component<Props>("strip-v1");
+type Props = Pick<SessionComposerProps, "session" | "conversation"> & Pick<ComposerProps, "send">;
+const CURRENT = ["current"] as const;
 
-export function goalSuggestions(query: string): TextItem[] {
-  return commands.flatMap(([command, hint]) => {
-    const label = command.trimEnd();
-    const score = rankLabel(query, label);
-    return score ? [{ key: label, label, hint, score, insert: `/${command}` }] : [];
+function ComposerGoal({ session, conversation, send }: Props) {
+  const hold = useHeld(GoalStatus, { session, conversation }, CURRENT);
+  const held = hold.kind === "ready" ? hold.held : undefined;
+  const action = useAction(held);
+  const goal = held?.data.current;
+  if (!goal) return null;
+  return createElement(GoalStrip, {
+    goal, pending: action.pending, error: action.error,
+    onCommand: command => void action.run(ctx => send([command], { whenBusy: "steer", to: "agent" }, ctx)),
   });
 }
 
@@ -32,6 +32,7 @@ function GoalSource({ query, report }: TextSourceProps) {
 }
 
 export default defineFacet((_host, self) => {
+  self.contribute(Components, [componentOf(strip, ComposerGoal)]);
   self.contribute(Translations, messages.translations);
   composerPart(self, {
     slot: "suggestions",

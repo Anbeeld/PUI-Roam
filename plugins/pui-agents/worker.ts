@@ -2,12 +2,13 @@ import { pluginFile } from "@earendil-works/chord/plugins";
 import { admit, cancelAdmission, finishAdmission } from "./admission.ts";
 import { readFileSync, statSync } from "node:fs";
 import { basename, dirname, join } from "node:path";
-import { type Context, contribute, defineFacet, plugin, obj, str } from "@earendil-works/pi-roam/v1";
+import { type Context, contribute, defineFacet, plugin, obj, str, until } from "@earendil-works/pi-roam/v1";
 import { conversationKey, type ConversationKey } from "@earendil-works/pi-roam/v1/harness";
-import { defineExtension, hook, section, ToolTask } from "@earendil-works/pi-roam/v1/worker";
-import { HarnessPlugins, SessionSettings, SessionHarness, defineTool, answered } from "@earendil-works/pi-roam/v1/worker/harness";
+import { defineExtension, GenerationTask, hook, section, ToolTask } from "@earendil-works/pi-roam/v1/worker";
+import { HarnessPlugins, type KnownSettings, SessionSettings, SessionHarness, defineTool, answered } from "@earendil-works/pi-roam/v1/worker/harness";
 import { childPrompt, defaults, mapped, PARENT_INSTRUCTIONS, thinking, tools } from "./routing.ts";
-import { formatCustomProfilesSection, isFieldLocked, loadCustomProfiles, resolveProfile } from "./profiles.ts";
+import { boundKey, targetKey } from "./profile-state.ts";
+import { type AgentProfile, findProfile, formatProfilesSection, isFieldLocked, loadCustomProfiles, resolveProfile } from "./profiles.ts";
 
 import { report, collected, projection } from "./ledger.ts";
 import { createPuiModelResolver } from "./resolver.ts";
@@ -31,8 +32,18 @@ export function guardSubagentCall(
     return;
   }
   if (action === "update") {
+    if (args.profile !== undefined) return { block: "Subagent profile is fixed at spawn" };
     if (args.tools !== undefined) return { block: "Subagent permissions are fixed at spawn" };
     if (args.location !== undefined) return { block: "Subagent location is fixed at spawn" };
+  }
+}
+
+function guardModelUpdate(target: AgentProfile, args: Record<string,unknown>) {
+  if (isFieldLocked(target, "model")) return {block:`Subagent profile "${target.name}" locks its model`};
+  if (isFieldLocked(target, "thinking")) {
+    const requested = args.model as { thinking?: string } | null;
+    if (!requested || !target.thinking || requested.thinking !== target.thinking)
+      return {block:`Subagent profile "${target.name}" locks its thinking`};
   }
 }
 
@@ -172,6 +183,14 @@ export default defineFacet(host => {
       const env = location ? await session?.env(location, ctx) : undefined;
       return loadCustomProfiles({ env, configDir: defaultConfigDir() }, ctx);
     }
+    async function currentProfile(state: KnownSettings, key: ConversationKey, name: string, ctx: Context) {
+      const durable = harness.value?.durable;
+      if (!durable) throw Error("Session harness unavailable");
+      const profiles = await loadProfiles(state.main, ctx);
+      const profile = await boundKey(durable, key, name, profiles, ctx);
+      if (profile === null) throw Error(`Cannot recover legacy subagent profile for "${name}". Restore the profile or spawn a new child.`);
+      return resolveProfile(profile, profiles);
+    }
     self.contribute(HarnessPlugins, [defineExtension({
       name:"pui.agents.routing",
       tools:[defineTool({
@@ -203,48 +222,64 @@ export default defineFacet(host => {
       sections:[section("pui-delegation", async ({conversationId:id, agent},ctx) => {
         const state = settings.value;
         if (!state?.known) return;
-        const profiles = await loadProfiles(state.main, ctx);
-        const own = state.conversations.get(conversationKey(id));
-        if (own?.name) return own.name + ": " + childPrompt(own.name, profiles);
-        if (!agent.callable.some(t => t.name === prefix+"spawn")) return;
-        const customSection = formatCustomProfilesSection(profiles);
-        const instructions = customSection ? PARENT_INSTRUCTIONS + "\n" + customSection : PARENT_INSTRUCTIONS;
+        const key = conversationKey(id);
+        const own = state.conversations.get(key);
+        if (!own?.name && !agent.callable.some(t => t.name === prefix+"spawn")) return;
         const durable = harness.value?.durable;
+        const profiles = await loadProfiles(state.main, ctx);
+        if (own?.name) {
+          if (!durable) throw Error("Session harness unavailable");
+          const profile = await boundKey(durable, key, own.name, profiles, ctx);
+          const instructions = profile && findProfile(profile, profiles)?.enabled
+            ? childPrompt(profile, profiles) : "Subagent profile unavailable. Stop.";
+          return JSON.stringify({name:own.name, profile}) + "\n" + instructions;
+        }
+        const instructions = PARENT_INSTRUCTIONS + "\n" + formatProfilesSection(profiles);
         if (!durable || ![...state.conversations.values()].some(row => row.name)) return instructions;
         const seen = await collected(durable,conversationKey(id),ctx);
         const ledger = [];
         for (const [key,row] of state.conversations) {
           if (!row.name) continue;
           const {status,version,reason} = await report(durable,key,ctx);
-          ledger.push({id:key,name:row.name,model:row.model,archived:!!row.archived,status,reason,...projection(status,version,seen.get(key))});
+          const profile = await boundKey(durable, key, row.name, profiles, ctx);
+          ledger.push({id:key,name:row.name,profile,model:row.model,archived:!!row.archived,status,reason,...projection(status,version,seen.get(key))});
         }
         return instructions + "\nRetained subagents: " + JSON.stringify(ledger);
       })],
-      hooks:[hook(ToolTask, {
+      hooks:[hook(GenerationTask, {
+        async beforeRequest(_request, api, ctx) {
+          const state = settings.value;
+          const key = conversationKey(api.conversationId);
+          try {
+            if (!state?.known) throw Error("Session settings unavailable");
+            const own = state.conversations.get(key);
+            if (own?.name) await currentProfile(state, key, own.name, ctx);
+          } catch (error) {
+            // Durable reports ordinary hook failures and continues generation. Abort the
+            // invocation itself, using its own cancellable context to interrupt the join.
+            const open = harness.value ?? await until(harness, value => value !== undefined, ctx);
+            await open!.durable.abortTask(api.taskId, ctx);
+            throw error;
+          }
+        }
+      }), hook(ToolTask, {
         async beforeTool(call,api,ctx) {
           const isSubagentTool = call.name.startsWith(prefix);
-          if (!isSubagentTool && call.name !== sessionConfigureTool) return;
           const state = settings.value;
           if (!state?.known) return {block:"Session settings unavailable"};
-          const own = state.conversations.get(conversationKey(api.conversationId));
+          const key = conversationKey(api.conversationId);
+          const own = state.conversations.get(key);
+          if (own?.name) await currentProfile(state, key, own.name, ctx);
+          if (!isSubagentTool && call.name !== sessionConfigureTool) return;
           const blocked = guardSubagentCall(call.name, call.arguments, own?.name);
           if (blocked) return blocked;
           if (!isSubagentTool || own?.name) return;
           const action = call.name.slice(prefix.length);
           const args = call.arguments;
-          if (action === "update" && args.model !== undefined) {
-            const profiles = await loadProfiles(state.main, ctx);
-            const target = resolveProfile(String(args.name ?? ""), profiles);
-            if (target && isFieldLocked(target, "model")) {
-              return { block: `Subagent profile "${target.name}" locks its model` };
-            }
-            if (target && isFieldLocked(target, "thinking")) {
-              const requested = args.model as { thinking?: string } | null;
-              if (!requested || !target.thinking || requested.thinking !== target.thinking) {
-                return { block: `Subagent profile "${target.name}" locks its thinking` };
-              }
-            }
-            return;
+          if (action === "update" || action === "send") {
+            const name = String(action === "update" ? args.name : args.to);
+            const target = await currentProfile(state, targetKey(state.conversations, name), name, ctx);
+            if (action === "update") return guardModelUpdate(target, args);
           }
           if (action !== "spawn" && action !== "send") return;
           const name = String(action === "spawn" ? args.name : args.to);
@@ -252,21 +287,22 @@ export default defineFacet(host => {
           const options = config();
           if (action === "spawn") {
             const profiles = await loadProfiles(state.main, ctx);
-            const profile = resolveProfile(name, profiles);
+            const profile = resolveProfile(args.profile, profiles);
+            next.profile = profile.name.toLowerCase();
             const rawTask = String(args.task);
             const override = /^\[model: ([^\r\n\]]+)\]\r?\n/.exec(rawTask);
             if (rawTask.startsWith("[model:") && !override) throw Error("Invalid override");
             const body = override ? rawTask.slice(override[0].length) : rawTask;
-            next.tools = tools(name, args.tools, profiles);
+            next.tools = tools(profile.name, args.tools, profiles);
             next.task = body;
-            const lockedModel = profile && isFieldLocked(profile, "model");
-            const lockedThinking = profile && isFieldLocked(profile, "thinking");
+            const lockedModel = isFieldLocked(profile, "model");
+            const lockedThinking = isFieldLocked(profile, "thinking");
             const explicit = args.model as { provider: string; model: string; thinking: string } | null | undefined;
             if (!explicit || lockedModel || lockedThinking) {
               const parent = await api.agent(ctx);
               if (!parent.model) throw Error("Missing parent model");
-              const level = lockedThinking ? profile.thinking : explicit?.thinking ?? profile?.thinking;
-              const selector = lockedModel ? profile.model : override?.[1] ?? profile?.model;
+              const level = lockedThinking ? profile.thinking : explicit?.thinking ?? profile.thinking;
+              const selector = lockedModel ? profile.model : override?.[1] ?? profile.model;
               let model;
               if (explicit && !lockedModel) {
                 model = api.models.getModel(explicit.provider, explicit.model);

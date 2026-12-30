@@ -9,7 +9,7 @@ This experimental distribution runs a local Pi Roam server with exact pinned dep
 ## Features
 
 - **Use Roam's native apps, a browser, or a PWA.** Defaults to a named Pi (`pui-roam`) discoverable in Roam's desktop app and `pi-roam list`, with optional isolated directory mode (`PUI_ROAM_DIR`).
-- **Parallelize work with subagents.** Delegate independent work to `Explorer-` (inspection and web research) and `Worker-` (scoped local execution and edits), define [custom Markdown profiles](plugins/pui-agents/README.md#custom-agent-profiles), update a child's model or thinking effort, and collect reports from a persisted Durable FIFO queue.
+- **Parallelize work with subagents.** Give each child a descriptive name and choose `explorer`, `worker` or a [custom Markdown profile](plugins/pui-agents/README.md#custom-agent-profiles). The parent can update a child's model or thinking effort and collect reports. A persistent FIFO queue controls background work.
 - **Work toward a goal.** Set a session objective with `/goal`; by default, the same model reviews proposed completion against evidence before closing.
 - **Search the web without API keys.** Built-in `pi-web-access` MCP integration provides anonymous Exa search, DuckDuckGo fallback, source checking, and HTTP(S) fetching.
 - **Automate the browser with Playwright.** Runs isolated headless Chrome per session worker via `@playwright/mcp`.
@@ -18,8 +18,14 @@ This experimental distribution runs a local Pi Roam server with exact pinned dep
 - **Ask before guessing and quote selections.** Bundles [`jalco.ask`](plugins/jalco-ask/README.md) for structured questions, confirmations, picks, text inputs, and `Cmd+L`/`Ctrl+L` Add to chat.
 - **Discover skills and control tools per model.** Inspect available models with `model_list`, restrict tools or skills per model, tune Responses summary modes, and load extra repository skills on demand with `load_skill`.
 - **Coordinate peer sessions in plain language.** Ask the agent to find a session by name, read a transcript, create a session and send its first message, steer work or request cancellation. The agent uses its existing permissions and can request [temporary access](docs/approval-routing-patch.md) when needed. Expiration notices steer active agents and stay in context for idle agents without starting a reply.
+- **Take back an approval.** Open your account menu and choose **Your preferences → Temporary grants** to revoke access you granted, even if you can no longer open the workspace.
 - **Name sessions automatically and recall compacted history.** Names new sessions before the first response and offers bounded `session_recall` across compactions.
 - **Track provider usage and plan limits.** Shows Claude, Codex, and OpenCode Go plan limits in the [session footer](docs/usage-footer-patch.md) and **Usage** page, including key-only OpenCode Go file accounts, with optional Codex Fast priority mode.
+- **[Find work by app](docs/app-navigation-patch.md).** Home shows the listed apps you can open, including Coding when you have access. By default, each standard sidebar shows its own projects and sessions. If a session belongs to another app, its project appears there as an expandable path without project actions.
+- **[Move projects and sessions between apps](docs/app-navigation-patch.md).** Change the app for one project or up to 1,000 sessions with the same parent and source app. Review access changes before confirming. Standalone sessions stay standalone.
+- **Assign [app roles](docs/app-roles-patch.md).** In **All people**, a Pi Owner can keep someone an Editor globally and make them an Admin across Coding projects and sessions, including private ones. Owners can also set default apps for custom workspace types.
+- **[Limit a provider to selected apps](docs/app-roles-patch.md#provider-app-access).** All apps start checked under **App access**. A Pi Owner can reserve a sign-in for Coding by unchecking the other apps. The server checks the session's own app and workspace permissions.
+- **[Translate built-in controls](docs/app-messages-patch.md).** Apps can customize labels, hints and screen-reader text without changing the user's language elsewhere.
 - **Control shared workspaces and account access.** Lets Pi Owners hide models from pickers via [Model visibility](docs/model-visibility-patch.md), configure [Project defaults](docs/project-defaults-patch.md) separately from session sharing, and recover non-owner accounts via [Account recovery](plugins/pi-roam-user-recovery/README.md).
 - **Maintain as one pinned distribution.** Verifies bundled Node `26.15.1` and Pi Roam `1.12.0`, tracks plugins with SHA-256 receipts, supports offline and idle-wait updates with rollback, and offers a standalone install plus opt-in OS login autostart.
 
@@ -80,20 +86,40 @@ Pass `-- --pi <name>` on any command to target a non-default named Pi (for examp
 - **Remove:** Archives managed plugins, removes `.pui-runtime.json`, and restores `.pui-original` runtime backups while preserving unrelated plugins and instance data. Use `rollback` to undo removal or `update` to reinstall.
 - **Standalone and autostart removal:** `npm run uninstall:standalone` removes a standalone copy only when its `.pui-roam-runtime` marker is valid. `npm run autostart:disable` disables and removes the OS autostart entry only when its canonical SHA-256 integrity marker matches verbatim; user-modified or foreign entries are preserved.
 
-After any update, rollback, or restoration, run `npm start` and `npm run doctor`. Run `npm test` from the checkout for the automated test suite. See the [patch reference](docs/patches.md#lifecycle-locking-standalone-and-autostart) for locking and interrupted-maintenance recovery rules.
+After any update, rollback, or restoration, run `npm start` and `npm run doctor`. The check fails if a managed runtime patch or icon has drifted. Run `npm test` from the checkout for the automated test suite. See the [patch reference](docs/patches.md#lifecycle-locking-standalone-and-autostart) for locking and interrupted-maintenance recovery rules.
+
+**Upgrading custom apps to v1.0.2.** If your plugin only calls `appView`, [register the app](docs/app-navigation-patch.md#register-an-app-in-v102) with `appServer(self, id)` in the same plugin's server facet when you update the runtime. Use the ID of the web view. Without a matching registration the app is unavailable, even through a direct app link.
+
+## Work across apps
+
+New projects and sessions created from a standard app sidebar use that app. Older sessions without an assignment follow their project's app. Standalone sessions and top-level projects without an assignment default to Coding.
+
+To move standalone sessions out of Coding, open one session's **Settings → Manage → Move…**. Under **Move to another app**, choose a destination and select the other sessions to include. Choose **Review access**, check the changes for people and providers, then confirm within two minutes. If no destinations appear, check the [transfer permissions](docs/app-roles-patch.md#moving-to-another-app) and whether another listed app is available.
+
+The selected items open in the new app and keep their location and direct grants. When you transfer a project, descendants that inherit its app follow it. Those with their own assignment keep it. Changing **Opens with** alone leaves ownership and permissions unchanged.
+
+For a combined sidebar, a Global Admin can turn on **Global → Settings → Apps → Show projects and sessions from all apps**. The switch applies to everyone on this Pi and leaves permissions unchanged.
+
+Run the server through PUI Roam to enforce [app roles and provider restrictions](docs/app-roles-patch.md#storage-and-maintenance). Before switching to an unpatched server, review Global roles, direct grants and provider workspace scopes.
 
 ## Try a workflow
 
-Send `/goal --tokens 10k Investigate the failing tests and verify a fix` in the composer. Ask the parent to delegate independent work, collect the reports, and verify the result. Use `/goal pause`, `/goal resume`, or `/goal stop` as needed, or Roam's abort action to interrupt an in-flight call.
+Send `/goal --tokens 10k Investigate the failing tests and verify a fix` in the composer. Ask the parent to delegate independent work, collect the reports, and verify the result.
+
+The [goal strip](plugins/pui-goals/README.md#goal-strip) above the message field shows the objective, status and active time until the goal completes or stops. **Pause** sends `/goal pause` and **Continue** sends `/goal resume`. Send `/goal stop` to end the goal early. Use Roam's abort action to interrupt an in-flight call.
 
 The [goal plugin](plugins/pui-goals/README.md) keeps state in the conversation. The same model reviews proposed completion against evidence. Automatic turns have no default cap; three turns without successful work pause the goal. Optional `pi-goal.json` in `config/` customizes defaults and continuation limits. Commands and generated reports can incur charges; a token budget is checked after each response and excludes the final report.
 
-| Child name example | Work | Available tools before further restrictions |
-| --- | --- | --- |
-| `Explorer-tests` | Inspect code and Git or research web sources | Read, file search, Bash, `load_skill`, and web research |
-| `Worker-fix` | Implement and test a decided change | Read, file search, Bash, `load_skill`, edit, and write |
+Every new [subagent spawn](plugins/pui-agents/README.md) requires a separate `profile`, even if the name starts with a role. Only existing children from older releases use name prefixes to recover a profile.
 
-Use `Explorer-` for inspection and research (the retired `Explore-` and `Research-` prefixes work only if you define matching custom profiles). Explorer's inspection-only rule is an instruction and cannot prevent writes through Bash. Neither built-in role receives browser tools. The parent uses `pui_collect` to retrieve child reports; background admission defaults to 128 active and 512 queued per worker in a persisted Durable FIFO queue.
+| Example name | Profile | Work | Available tools before further restrictions |
+| --- | --- | --- | --- |
+| `test-failures` | `explorer` | Inspect code and Git or research web sources | Read, file search, Bash, `load_skill`, and web research |
+| `pagination-fix` | `worker` | Implement and test a decided change | Read, file search, Bash, `load_skill`, edit, and write |
+
+Explorer's inspection-only rule is an instruction and cannot prevent writes through Bash. Neither built-in role receives browser tools. The parent uses `pui_collect` to retrieve child reports. Background admission defaults to 128 active and 512 queued per worker.
+
+If a server restart [interrupts a foreground wait](plugins/pui-agents/README.md#interrupted-waits), the child's report can wake the parent even after its turn ends.
 
 Ask “Create a session called Greeting and say hello there.” The answer stays in Greeting. If the sending agent has read access, ask it to “Read the latest reply in Greeting.”
 

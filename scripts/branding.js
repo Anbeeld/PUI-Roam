@@ -8,6 +8,31 @@ import { roleUiTargets } from './role-ui.js';
 import { projectPolicyTargets } from './project-policy.js';
 import { projectIdentityTargets } from './project-identity.js';
 import { projectWebTargets } from './project-web.js';
+import { appRoleManagementTargets } from './app-role-management.js';
+import { appRegistryTargets } from './app-registry.js';
+import { appRoleTargets } from './app-roles.js';
+import { appGateTargets } from './app-gate.js';
+import { appRoleUiTargets } from './app-role-ui.js';
+import { providerAppTargets } from './provider-apps.js';
+import { providerAppUiTargets } from './provider-app-ui.js';
+import { appMessagesTargets } from './app-messages.js';
+import { appNavigationSettingsTargets } from './app-navigation-settings.js';
+import { appNavigationWebTargets } from './app-navigation-web.js';
+import { appNavigationTargets } from './app-navigation.js';
+import { appBoundaryTargets } from './app-boundary.js';
+import { elevationFallbackTargets } from './elevation-fallback.js';
+import { grantRevokeTargets } from './grant-revoke.js';
+import { appBoundaryUiTargets } from './app-boundary-ui.js';
+import { providerMoveTargets } from './provider-move.js';
+import { appOwnershipTargets } from './app-ownership.js';
+import { appWritePolicyTargets } from './app-write-policy.js';
+import { appProviderPolicyTargets } from './app-provider-policy.js';
+import { appTransferTargets } from './app-transfer.js';
+import { appTransferUiTargets } from './app-transfer-ui.js';
+import { appActionUiTargets } from './app-action-ui.js';
+import { appRegistrySettingsTargets } from './app-registry-settings.js';
+import { subagentProfileTargets } from './subagent-profiles.js';
+import { goalStripTarget } from './goal-strip.js';
 import { usageFooterTarget } from './usage-footer.js';
 import { usageProviderTarget } from './usage-provider.js';
 import {
@@ -24,6 +49,8 @@ const ROAM_REL = join('node_modules', '@earendil-works', 'pi-roam');
 const stat = path => lstatSync(path, { throwIfNoEntry: false });
 
 function countOccurrences(text, needle) {
+  // Deleting a fragment leaves no proof of application without a backup.
+  if (!needle.length) return 0;
   let count = 0;
   let index = 0;
   while ((index = text.indexOf(needle, index)) !== -1) {
@@ -115,10 +142,12 @@ function markTargets(root) {
 }
 
 function textTargets(root) {
+  const sessionList = 'const hold = useWorkspace(place ?? undefined, CHILDREN);';
   const heroImport = 'import { Hero } from "./hero.tsx";';
   const catalog = (rel, count) => ({ rel, rules: [{ from: 'Pi Roam', to: 'PUI Roam', count }] });
   const targets = [
     usageProviderTarget,
+    goalStripTarget,
     usageFooterTarget,
     ...approvalTargets,
     ...visibilityTargets,
@@ -209,8 +238,8 @@ function textTargets(root) {
     },
     {
       rel: join('plugins', 'home', 'first-run.tsx'),
-      // Older installs redirected this import. Replay the pristine backup on
-      // upgrade, leaving fresh installs untouched.
+      // Older installs redirected this import. Preserve the upstream Hero
+      // alongside the app gate on both fresh installs and upgrades.
       rules: [{ from: heroImport, to: heroImport, count: 1 }],
     },
     ...['intro.tsx', 'building-logo.tsx'].map(file => ({
@@ -230,6 +259,35 @@ function textTargets(root) {
     ...projectPolicyTargets,
     ...projectIdentityTargets,
     ...projectWebTargets,
+    ...appRoleManagementTargets,
+    ...appRegistryTargets,
+    ...appRoleTargets,
+    ...appGateTargets,
+    ...appRoleUiTargets,
+    ...providerAppTargets,
+    ...providerAppUiTargets,
+    ...appMessagesTargets,
+    ...appNavigationSettingsTargets,
+    ...appNavigationTargets,
+    {
+      rel: join('plugins', 'sessions', 'sessions-here.ts'),
+      // Replay the upstream backup to retire the old per-session filter.
+      rules: [{ from: sessionList, to: sessionList, count: 1 }],
+    },
+    ...appBoundaryTargets,
+    ...elevationFallbackTargets,
+    ...grantRevokeTargets,
+    ...appBoundaryUiTargets,
+    ...appNavigationWebTargets,
+    ...providerMoveTargets,
+    ...appOwnershipTargets,
+    ...appWritePolicyTargets,
+    ...appProviderPolicyTargets,
+    ...appTransferTargets,
+    ...appTransferUiTargets,
+    ...appActionUiTargets,
+    ...appRegistrySettingsTargets,
+    ...subagentProfileTargets,
   ];
   // Several overlays modify the same bundle. Replay each file's ordered
   // rules together from one pristine backup, including on upgrades.

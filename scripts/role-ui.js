@@ -51,8 +51,6 @@ const form = `type TemporaryProps = RequestFormProps<{ readers?: number }, { unt
 export function TemporaryForm(form: TemporaryProps) {
   const { t } = useMessages(page);
   const [end, setEnd] = useState<Exclude<End, "takeBack">>("hour");
-  if (form.status === "resolved" && form.mine && !form.compact)
-    return <RevokeTemporary key={form.request} form={form} />;
   const readers = form.input.readers;
   return (
     <Review form={form} label={t("requestReviewElevation")}>
@@ -84,24 +82,107 @@ export function TemporaryForm(form: TemporaryProps) {
   );
 }
 
-// The giver may not be able to see the requesting session. Revoke exactly
-// this grant by request ID, without reading the requesting session's ID.
+`;
+
+// Keep the issuer's control outside the form: losing Share redacts an
+// Admin decision and losing workspace access removes the Workspace hold.
+const revoke = `
+function issuedByMe(view: RequestView) {
+  return view.outcome?.kind === "resolved" && view.youAnswered && !view.youDeclined &&
+    (view.type === AskElevation.name || Object.values(PuiElevations).some(item => item.name === view.type));
+}
+
+// The Coding Inbox may be inaccessible. Account preferences are independent
+// of apps and workspaces. Keep the server's redaction and page boundaries.
+export function IssuedGrants() {
+  const { t } = useMessages(page);
+  const hold = useHeld(RequestInbox, {}, ["revision"]);
+  const inbox = hold.kind === "ready" ? hold.held : undefined;
+  const { overlap, pending, error } = useAction(inbox);
+  const [read, setRead] = useState<{ inbox: typeof inbox, data: Static<typeof RequestInboxPage> }>();
+  const data = inbox && read?.inbox === inbox ? read.data : undefined;
+  useEffect(() => {
+    if (!inbox) return;
+    let live = true;
+    void overlap(ctx => inbox.plain.page({ closed: true, limit: 25 }, ctx)).then(result => {
+      if (live && result.kind === "done") setRead({ inbox, data: result.value });
+    });
+    return () => { live = false; };
+  }, [inbox, overlap]);
+  if (!inbox) return <Text>{t(hold.kind === "loading" ? "requestLoading" : "notAvailable")}</Text>;
+  const grants = data?.rows.filter(issuedByMe);
+  return <Stack align="stretch">
+    <SurvivingGrants />
+    {!data && !error && <Text>{t("requestLoading")}</Text>}
+    {grants?.length === 0 && <Text>{t("temporaryEmpty")}</Text>}
+    {grants?.map(view => <Card key={view.request}>
+      <Stack align="stretch">
+        <Text>{t("temporaryAt", t(RUNG_WORD[view.atLeast]), view.place, view.raisedAt)}</Text>
+        <Text>{view.why}</Text>
+        <RevokeTemporary request={view.request} yourAnswer={view.yourAnswer} />
+      </Stack>
+    </Card>)}
+    {data?.next && <Button disabled={pending} onClick={async () => {
+      const result = await overlap(ctx => inbox.plain.page({ closed: true, after: data.next, limit: 25 }, ctx));
+      if (result.kind === "done") setRead(current =>
+        current?.inbox === inbox && current.data === data ? { inbox, data: result.value } : current);
+    }}>{t("temporaryOlder")}</Button>}
+    <ErrorLine text={error} />
+  </Stack>;
+}
+
+// A narrowed grant may survive deletion of its original request. Read
+// directly from the issuer's Inbox without opening the surviving workspace.
+function SurvivingGrants() {
+  const { t } = useMessages(page);
+  const hold = useHeld(RequestInbox, {}, ["revision"]);
+  const inbox = hold.kind === "ready" ? hold.held : undefined;
+  const { overlap, run, pending, error } = useAction(inbox);
+  type Grant = Pick<RequestView, "request"> & { grantedAt: number };
+  const [read, setRead] = useState<{ inbox: typeof inbox, grants: Grant[] }>();
+  useEffect(() => {
+    if (!inbox) return;
+    let live = true;
+    void overlap(ctx => inbox.plain.survivingGrants({}, ctx)).then(result => {
+      if (live && result.kind === "done") setRead({ inbox, grants: result.value });
+    });
+    return () => { live = false; };
+  }, [inbox, overlap]);
+  const grants = inbox && read?.inbox === inbox ? read.grants : undefined;
+  if (!inbox || !grants?.length) return error ? <ErrorLine text={error} /> : null;
+  return <Stack align="stretch">
+    <Text>{t("temporaryNoHistory")}</Text>
+    {grants.map(({ request, grantedAt }) => <Card key={request}>
+      <Stack align="stretch">
+        <Text>{t("temporaryIssued", grantedAt, request)}</Text>
+        <Button disabled={pending} onClick={async () => {
+          const result = await run(ctx => inbox.plain.revokeSurvivingGrant({ request }, ctx));
+          if (result.kind === "done") setRead(current => current?.inbox === inbox
+            ? { inbox, grants: current.grants.filter(grant => grant.request !== request) } : current);
+        }}>Revoke if still active</Button>
+      </Stack>
+    </Card>)}
+    <ErrorLine text={error} />
+  </Stack>;
+}
+
 // An inbox refresh may remount the detail after a write. Keep the last
 // acknowledgement across remounts. The server still checks every grant.
 let lastRevoked: string | undefined;
 
-function RevokeTemporary({ form }: { form: TemporaryProps }) {
-  const held = useWorkspace(form.workspace, []);
-  const access = held.kind === "ready" ? held.held.can.present : undefined;
+function RevokeTemporary({ request, yourAnswer }: Pick<RequestView, "request" | "yourAnswer">) {
+  const held = useHeld(Request, { request }, []);
+  const access = held.kind === "ready" ? held.held.can.view : undefined;
   const action = useAction(access);
   const [done, setDone] = useState(false);
-  if (!access || !form.mine || form.mine.until <= epochNow()) return null;
-  if (done || lastRevoked === form.request) return <Text>This grant has ended.</Text>;
+  const until = (yourAnswer as { until?: number } | undefined)?.until;
+  if (!access || (until !== undefined && until !== NO_TIME && until <= epochNow())) return null;
+  if (done || lastRevoked === request) return <Text>This grant has ended.</Text>;
   return <>
     <Button pending={action.pending} onClick={async () => {
-      const result = await action.run(ctx => access.takeBackRequest({ request: form.request }, ctx));
+      const result = await action.run(ctx => access.revokeGrant({}, ctx));
       if (result.kind === "done") {
-        lastRevoked = form.request;
+        lastRevoked = request;
         setDone(true);
       }
     }}>Revoke if still active</Button>
@@ -134,6 +215,15 @@ export const roleUiTargets = [
   ...harness('agent-make', () => [once('${agentTool(Workspace.name, "ask-elevation")} ' + fix, '${ROLE_FIX}')]),
 
   patch('things/web.tsx',
+    once('import { ChoiceFormView,', `import { preferenceSection } from "@earendil-works/pi-roam/v1/web/preferences";
+import { IssuedGrants, ChoiceFormView,`),
+    once('pageHold(self, PublicBaseHold);', `pageHold(self, PublicBaseHold);
+  preferenceSection(self, {
+    name: "temporary-grants",
+    title: page.message("temporaryGrants"),
+    icon: PersonAddIcon,
+    component: IssuedGrants,
+  });`),
     once('\tAskElevation,', '\tAskElevation, PuiElevations,'),
     once('ElevationDescription, ElevationForm,', 'ElevationDescription, ElevationForm, TemporaryForm,'),
     once('import { page }', 'import { page, RUNG_WORD }'),
@@ -146,16 +236,29 @@ export const roleUiTargets = [
   }
   requestForm(self, AskElevation,`)),
   patch('things/request-actions.tsx',
-    once('useHeld,', 'useHeld, useAction, useWorkspace,'),
     once('form: ElevationProps | MakeProps;', 'form: ElevationProps | MakeProps | TemporaryProps;'),
     once('function ElevationFields(', form + 'function ElevationFields(')),
   patch('things/request-card.tsx',
+    once('type RequestView,', 'epochNow, Request, RequestInbox, type RequestInboxPage, type RequestView,'),
+    once('useRequest,', 'useRequest, useHeld, useAction, ErrorLine,'),
+    once('useLayoutEffect, useRef', 'useEffect, useLayoutEffect, useRef, useState'),
+    once('function RequestSummary(', revoke + 'function RequestSummary('),
+    once('{state.renderForm()}', `{state.renderForm()}
+      {view && issuedByMe(view) &&
+        <RevokeTemporary key={view.request} request={view.request} yourAnswer={view.yourAnswer} />}`),
     once('import { AskElevation,', 'import { PuiElevations, AskElevation,'),
     once('type === AskElevation.name)', 'type === AskElevation.name || ' + isLower('type') + ')'),
     once('{view.type === AskRole.name &&', lowerSummary + '\n\t\t\t{view.type === AskRole.name &&'),
     once('t("requestRoleElectorate")', 't("temporaryAdmins")')),
   patch('things/page-messages.ts',
     once('requestReviewElevation: "Review…",', `temporaryAdmins: "An eligible Admin or Owner can answer.",
+      temporaryGrants: "Temporary grants",
+      temporaryNoHistory: "Admin grants without request history",
+      temporaryIssued: (at: number, request: string) => "Granted " + formatTime(at, UNTIL) + " · " + request,
+      temporaryEmpty: "No temporary grants on this page of request history.",
+      temporaryOlder: "Older requests",
+      temporaryAt: (role: string, place: string, at: number) =>
+        role + " · " + place + " · " + formatTime(at, UNTIL),
       temporaryApproved: (name: string, until: number) =>
         (name ? name + " approved" : "Approved") + " until " + formatTime(until, UNTIL),
       temporaryRevoke: (role: string) => "Take back " + role,

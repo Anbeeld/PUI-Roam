@@ -31,6 +31,19 @@ overshoot by one response. The report is outside the limit. The worker rebuilds
 goal history from the current conversation's Durable entries and saved defaults.
 It writes no project files.
 
+## Goal strip
+
+Above the message field, the strip shows the start of the current conversation's
+objective, its status and elapsed active time. The timer runs while **Active**
+or **Reviewing** and freezes while **Paused** or **Blocked**. A blocked review
+pauses the goal until you address the blocker and resume. The strip disappears
+when the goal completes or stops.
+
+**Pause** sends `/goal pause` and **Continue** sends `/goal resume` without
+changing your draft. Both commands take effect on delivery. If the token budget
+runs out, **Continue** stays disabled until you raise the total above the amount
+already spent with `/goal edit --tokens N`.
+
 ## pi-goal.json
 
 The worker automatically reads `<managed-root>/config/` relative to the installed plugin, including after desktop restarts. Set `PUI_ROAM_CONFIG_DIR` to override that directory. Place an optional `pi-goal.json` there to set defaults for

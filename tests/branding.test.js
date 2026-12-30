@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict';
+import { spawnSync } from 'node:child_process';
 import { cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
@@ -12,12 +13,36 @@ import { roleUiTargets } from '../scripts/role-ui.js';
 import { projectPolicyTargets } from '../scripts/project-policy.js';
 import { projectIdentityTargets } from '../scripts/project-identity.js';
 import { projectWebTargets } from '../scripts/project-web.js';
+import { appRoleManagementTargets } from '../scripts/app-role-management.js';
+import { appRegistryTargets } from '../scripts/app-registry.js';
+import { appRoleTargets } from '../scripts/app-roles.js';
+import { appGateTargets } from '../scripts/app-gate.js';
+import { appRoleUiTargets } from '../scripts/app-role-ui.js';
+import { providerAppTargets } from '../scripts/provider-apps.js';
+import { providerAppUiTargets } from '../scripts/provider-app-ui.js';
+import { appMessagesTargets } from '../scripts/app-messages.js';
+import { appNavigationSettingsTargets } from '../scripts/app-navigation-settings.js';
+import { appNavigationWebTargets } from '../scripts/app-navigation-web.js';
+import { appNavigationTargets } from '../scripts/app-navigation.js';
+import { appBoundaryTargets } from '../scripts/app-boundary.js';
+import { elevationFallbackTargets } from '../scripts/elevation-fallback.js';
+import { grantRevokeTargets } from '../scripts/grant-revoke.js';
+import { appBoundaryUiTargets } from '../scripts/app-boundary-ui.js';
+import { providerMoveTargets } from '../scripts/provider-move.js';
+import { appOwnershipTargets } from '../scripts/app-ownership.js';
+import { appWritePolicyTargets } from '../scripts/app-write-policy.js';
+import { appProviderPolicyTargets } from '../scripts/app-provider-policy.js';
+import { appTransferTargets } from '../scripts/app-transfer.js';
+import { appTransferUiTargets } from '../scripts/app-transfer-ui.js';
+import { appActionUiTargets } from '../scripts/app-action-ui.js';
+import { appRegistrySettingsTargets } from '../scripts/app-registry-settings.js';
 import { visibilityTargets } from '../scripts/model-visibility.js';
 import { ICON_VERSION } from '../scripts/icons.js';
 
 const REPO_ICONS = resolve(import.meta.dirname, '..', 'assets', 'icons');
 const MARK_FILES = ['dist/src/api/v1/web/pi-mark.js', 'src/api/v1/web/pi-mark.ts'];
 const INTRO = 'plugins/home/intro-blocks.ts';
+const SESSIONS_HERE = 'plugins/sessions/sessions-here.ts';
 const FIRST_RUN = 'plugins/home/first-run.tsx';
 const HERO_CSS = 'plugins/home/hero.module.css';
 const PROVIDERS = 'plugins/providers/contract.server.ts';
@@ -30,8 +55,23 @@ const CATALOGS = [
 ];
 const ROLE_FILES = new Set([...approvalTargets, ...grantTargets, ...roleRequestTargets, ...roleUiTargets].map(target => target.rel));
 const PROJECT_FILES = [...projectPolicyTargets, ...projectIdentityTargets, ...projectWebTargets].map(target => target.rel);
+const APP_FILES = [
+  ...appRoleManagementTargets, ...appRegistryTargets, ...appRoleTargets, ...appGateTargets, ...appRoleUiTargets,
+  ...providerAppTargets, ...providerAppUiTargets, ...appMessagesTargets,
+  ...appNavigationSettingsTargets, ...appNavigationTargets,
+  ...appBoundaryTargets, ...elevationFallbackTargets, ...grantRevokeTargets, ...appBoundaryUiTargets,
+  ...appNavigationWebTargets, ...providerMoveTargets,
+  ...appOwnershipTargets, ...appWritePolicyTargets, ...appProviderPolicyTargets,
+  ...appTransferTargets, ...appTransferUiTargets, ...appActionUiTargets, ...appRegistrySettingsTargets,
+].map(target => target.rel);
+const PROFILE_FILES = [
+  'plugins/subagents/tool.ts', 'plugins/subagents/agent-tools.ts',
+  'plugins/harness/senders.ts', 'dist/plugins/harness/senders.js',
+  'plugins/sessions/session-tools.ts', 'dist/plugins/sessions/session-tools.js',
+];
 const PATCHED = [...new Set([
-  ...visibilityTargets.map(target => target.rel), ...ROLE_FILES, ...PROJECT_FILES, ...MARK_FILES,
+  ...PROFILE_FILES, 'plugins/subagents/worker.ts', 'plugins/subagents/tasks.ts',
+  ...visibilityTargets.map(target => target.rel), ...ROLE_FILES, ...PROJECT_FILES, ...APP_FILES, ...MARK_FILES,
   INTRO, HERO_CSS, ...CANVASES, ...CATALOGS, FIGURES, PROVIDERS,
 ])];
 
@@ -84,7 +124,7 @@ function makeTempRoot(t) {
   );
   write(roam, 'plugins/sign-in/link-page.ts', '\t\t"<title>Pi Roam</title>",\n');
   write(roam, 'plugins/sign-in/relayed.ts', '\t\t"<title>Pi Roam</title>",\n');
-  for (const rel of [...PATCHED, FIRST_RUN, 'plugins/home/hero.tsx']) write(roam, rel, upstream(rel));
+  for (const rel of [...PATCHED, SESSIONS_HERE, 'plugins/home/hero.tsx']) write(roam, rel, upstream(rel));
   write(roam, 'src/web/public/icons/apple-touch-icon.png', Buffer.from([1, 2, 3]));
   write(roam, 'src/web/public/icons/icon-192.png', Buffer.from([4, 5, 6]));
   write(roam, 'src/web/public/icons/icon-512.png', Buffer.from([7, 8, 9]));
@@ -94,6 +134,10 @@ function makeTempRoot(t) {
 
 test('applyBranding, verifyBranding, idempotency, drift detection, and restoreBranding work on isolated copy', t => {
   const { root, roam } = makeTempRoot(t);
+  // The no-backup verifier counts each replacement, which must be nonempty.
+  for (const { rel, rules } of appBoundaryUiTargets) {
+    for (const rule of rules) assert.ok(rule.to.length, rel);
+  }
   assert.equal(verifyBranding(root).ok, false);
 
   const first = applyBranding(root);
@@ -109,6 +153,23 @@ test('applyBranding, verifyBranding, idempotency, drift detection, and restoreBr
   assert.ok(manifest.includes(`"/icons/maskable-512.png?v=${ICON_VERSION}"`));
 
   const mainJs = readFileSync(join(roam, 'dist/main.js'), 'utf8');
+  assert.ok(mainJs.includes('pui-session-navigation'));
+  assert.ok(mainJs.includes('pui-app-sidebar'));
+  assert.ok(mainJs.includes('pui-workspace-apps'));
+  assert.ok(mainJs.includes('puiRegisteredApp('));
+  assert.ok(mainJs.includes('puiMayMake('));
+  assert.ok(mainJs.includes('transferToApp:method('));
+  assert.ok(readFileSync(join(roam, 'plugins/coding/server.ts'), 'utf8').includes('appServer(self, CodingApp)'));
+  assert.ok(readFileSync(join(roam, 'plugins/things/move-dialog.tsx'), 'utf8').includes('data-pui-transfer-review'));
+  assert.ok(readFileSync(join(roam, 'dist/src/things/thing-page.js'), 'utf8').includes('navigationChildren('));
+  assert.ok(readFileSync(join(roam, 'plugins/things/workspace-settings.tsx'), 'utf8').includes('data-pui-mixed-app-sessions'));
+  assert.equal(existsSync(join(roam, SESSIONS_HERE + '.pui-original')), false);
+  for (const source of [mainJs, readFileSync(join(roam, 'dist/worker.js'), 'utf8')]) {
+    assert.ok(source.includes('navigationApp:opt(str2())'));
+  }
+  const web = readFileSync(join(roam, 'dist/src/api/v1/web.js'), 'utf8');
+  assert.ok(web.includes('export { PuiAppGate, useRegistry }'));
+  assert.ok(web.includes('export { useMessages } from "../../things/texts.js"'));
   assert.ok(mainJs.includes('function puiRecipients('));
   assert.ok(mainJs.includes('async function puiRequestSource('));
   assert.ok(readFileSync(join(roam, 'dist/worker.js'), 'utf8').includes('async function puiRequestSource('));
@@ -129,8 +190,8 @@ test('applyBranding, verifyBranding, idempotency, drift detection, and restoreBr
 
   assert.equal(readFileSync(join(roam, 'plugins/sign-in/link-page.ts'), 'utf8'), '\t\t"<title>PUI Roam</title>",\n');
   assert.equal(readFileSync(join(roam, 'plugins/sign-in/relayed.ts'), 'utf8'), '\t\t"<title>PUI Roam</title>",\n');
-  assert.equal(existsSync(join(roam, 'plugins/home/first-run.tsx.pui-original')), false);
-  assert.equal(readFileSync(join(roam, FIRST_RUN), 'utf8'), upstream(FIRST_RUN));
+  assert.equal(readFileSync(join(roam, FIRST_RUN) + '.pui-original', 'utf8'), upstream(FIRST_RUN));
+  assert.match(readFileSync(join(roam, FIRST_RUN), 'utf8'), /canCode = apps\?\.byId\.has\(CodingApp\)/);
 
   // Overwritten upstream icons match repo assets and have .pui-original backups.
   for (const name of ['apple-touch-icon.png', 'icon-192.png', 'icon-512.png', 'favicon.svg']) {
@@ -150,6 +211,13 @@ test('applyBranding, verifyBranding, idempotency, drift detection, and restoreBr
   assert.deepEqual(second.updated, []);
   assert.equal(verifyBranding(root).ok, true);
 
+  // Both app overlays must be repairable without losing earlier patches to shared files.
+  const appFiles = [join('dist', 'src', 'things', 'apps.js'), join('plugins', 'coding', 'commands.tsx')];
+  for (const file of appFiles) writeFileSync(join(roam, file), upstream(file));
+  assert.deepEqual(verifyBranding(root).problems.sort(), appFiles.map(file => 'Branding drift: ' + file).sort());
+  assert.deepEqual(applyBranding(root).updated.sort(), appFiles);
+  assert.equal(verifyBranding(root).ok, true);
+
   // Drift detection on an overwritten icon and a created icon.
   writeFileSync(join(roam, 'src/web/public/icons/icon-192.png'), Buffer.from([9, 9, 9]));
   const drift = verifyBranding(root);
@@ -164,6 +232,7 @@ test('applyBranding, verifyBranding, idempotency, drift detection, and restoreBr
   // Restore reverts all text files, restores overwritten icons, and removes created icons + markers.
   const restored = restoreBranding(root);
   assert.equal(restored.restored.length, 10 + PATCHED.length);
+  for (const rel of new Set(APP_FILES)) assert.equal(readFileSync(join(roam, rel), 'utf8'), upstream(rel), rel);
   assert.equal(existsSync(join(roam, 'dist/main.js.pui-original')), false);
   assert.equal(existsSync(join(roam, 'plugins/home/first-run.tsx.pui-original')), false);
   assert.equal(readFileSync(join(roam, 'dist/main.js'), 'utf8'), upstream('dist/main.js'));
@@ -178,6 +247,31 @@ test('applyBranding, verifyBranding, idempotency, drift detection, and restoreBr
     assert.equal(existsSync(join(roam, 'src/web/public/icons', name + '.pui-original')), false);
   }
   assert.deepEqual(restoreBranding(root).restored, []);
+});
+
+test('empty branding anchors fail verification without looping', () => {
+  // A regression here would block the test runner's own timeout.
+  const probe = spawnSync(process.execPath, ['--input-type=module', '--eval', `
+    import { applyRules } from ${JSON.stringify(new URL('../scripts/branding.js', import.meta.url).href)};
+    applyRules('sample', 'probe.js', [{ from: '', to: 'app', count: 1 }]);
+  `], { timeout: 5000, encoding: 'utf8' });
+  assert.ifError(probe.error);
+  assert.equal(probe.status, 1);
+  assert.match(probe.stderr, /Branding assertion failed.*found 0/);
+});
+
+test('packed app caches all use the current transaction reader', t => {
+  const { root, roam } = makeTempRoot(t);
+  applyBranding(root);
+  const bundle = readFileSync(join(roam, 'dist/main.js'), 'utf8');
+  const start = bundle.indexOf('function readsOf(');
+  const end = bundle.indexOf('function openCaches(', start);
+  assert.ok(start >= 0 && end > start);
+  const readsOf = Function(bundle.slice(start, end) + '; return readsOf;')();
+  const keys = ['appKinds', 'workspaceApps', 'navigation', 'mixedAppSessions'];
+  const caches = Object.fromEntries(keys.map(key => [key, {}]));
+  const reads = readsOf(caches, cache => ({ cache }));
+  for (const key of keys) assert.equal(reads[key].cache, caches[key], key);
 });
 
 test('role overlays upgrade the existing initiator patch, detect drift, and restore pristine files', t => {
@@ -218,6 +312,48 @@ test('project defaults overlay preserves model filtering and restores all overla
   for (const rel of PROJECT_FILES) assert.equal(read(rel), upstream(rel), rel);
 });
 
+test('app roles install together in the server, worker and page, and detect partial permission drift', t => {
+  const { root, roam } = makeTempRoot(t);
+  applyBranding(root);
+  const read = rel => readFileSync(join(roam, rel), 'utf8');
+  const rel = join('dist', 'main.js');
+  const bundle = read(rel);
+  assert.ok(bundle.includes('pui-app-kinds'));
+  assert.ok(bundle.includes('this.puiAppStep('));
+  assert.ok(bundle.includes('await puiRootPermission('));
+  assert.ok(bundle.includes('requests.puiRecoverElevations(tx)'));
+  for (const source of [bundle, read('dist/worker.js')]) {
+    assert.ok(source.includes('setAppRole:method('));
+    assert.ok(source.includes('blockedApps:arr2(str2())'));
+    assert.ok(source.includes('readOnlyRootKinds:arr2(str2())'));
+    assert.ok(source.includes('revokeGrant:method(obj2({}))'));
+  }
+  assert.match(read('plugins/coding/rail-data.tsx'), /usePuiAppMove\(info\)/);
+  assert.match(read('plugins/chrome/frame.tsx'), /<PuiAppGate>/);
+  assert.match(read('plugins/things/person-manage.tsx'), /data-pui-app-role/);
+  writeFileSync(join(roam, rel), bundle.replace('this.puiAppStep(', 'this.missingStep('));
+  assert.deepEqual(verifyBranding(root).problems, ['Branding drift: ' + rel]);
+  assert.deepEqual(applyBranding(root).updated, [rel]);
+  assert.equal(read(rel), bundle);
+});
+
+test('provider app locks install with role inheritance and model filtering and detect partial drift', t => {
+  const { root, roam } = makeTempRoot(t);
+  applyBranding(root);
+  const read = rel => readFileSync(join(roam, rel), 'utf8');
+  const rel = join('dist', 'main.js');
+  const bundle = read(rel);
+  for (const source of [bundle, read('dist/worker.js')]) assert.ok(source.includes('PuiProviderApps=thingsPlugin.remote('));
+  assert.ok(bundle.includes('this.puiProviderAllowed('));
+  assert.ok(bundle.includes('rules.puiProviderAllowed(thing,workspace,false,moved2)'));
+  assert.match(read('plugins/things/thing-settings.tsx'), /data-pui-provider-app/);
+  assert.match(read('plugins/coding/project-make.tsx'), /!proposedAccount \? null : proposed && proposedAccount\?\.puiVisible/);
+  writeFileSync(join(roam, rel), bundle.replace('this.puiProviderAllowed(', 'this.missingCheck('));
+  assert.deepEqual(verifyBranding(root).problems, ['Branding drift: ' + rel]);
+  assert.deepEqual(applyBranding(root).updated, [rel]);
+  assert.equal(read(rel), bundle);
+});
+
 test('an unsupported late role target aborts before any runtime patches are written', t => {
   const { root, roam } = makeTempRoot(t);
   const { rel } = roleUiTargets.at(-1);
@@ -225,6 +361,26 @@ test('an unsupported late role target aborts before any runtime patches are writ
   assert.throws(() => applyBranding(root), /Branding assertion failed/);
   assert.deepEqual(restoreBranding(root).restored, []);
   assert.equal(readFileSync(join(roam, 'dist/main.js'), 'utf8'), upstream('dist/main.js'));
+});
+
+test('upgrading retires the old session filter now that useWorkspace scopes the list', t => {
+  const { root, roam } = makeTempRoot(t);
+  const path = join(roam, SESSIONS_HERE);
+  const original = upstream(SESSIONS_HERE);
+  writeFileSync(path + '.pui-original', original);
+  writeFileSync(path, original
+    .replace('import { useErrorText,', 'import { useDrawingApp } from "@earendil-works/pi-roam/v1/web/kit";\nimport { useErrorText,')
+    .replace('const errorText = useErrorText();', 'const app = useDrawingApp();\n\tconst errorText = useErrorText();')
+    .replace('rows.push({ session:', 'if (row.presence.navigationApp && row.presence.navigationApp !== app) continue;\n\t\t\trows.push({ session:')
+    .replace('[settled, error, children]', '[settled, error, children, app]'));
+  assert.ok(verifyBranding(root).problems.includes('Branding drift: ' + join(SESSIONS_HERE)));
+  assert.ok(applyBranding(root).updated.includes(join(SESSIONS_HERE)));
+  assert.equal(readFileSync(path, 'utf8'), original);
+  assert.ok(verifyBranding(root).ok);
+  assert.deepEqual(applyBranding(root).updated, []);
+  assert.ok(restoreBranding(root).restored.includes(join(SESSIONS_HERE)));
+  assert.equal(existsSync(path + '.pui-original'), false);
+  assert.equal(readFileSync(path, 'utf8'), original);
 });
 
 test('upgrading reverts the Hero redirect and versioned banners from pristine backups', t => {
@@ -241,7 +397,8 @@ test('upgrading reverts the Hero redirect and versioned banners from pristine ba
   assert.ok(problems.includes('Branding drift: ' + join('plugins', 'home', 'first-run.tsx')));
   assert.ok(problems.includes('Branding drift: ' + join('dist', 'main.js')));
   applyBranding(root);
-  assert.equal(readFileSync(home, 'utf8'), originalHome);
+  const gate = appGateTargets.find(target => target.rel === join(FIRST_RUN));
+  assert.equal(readFileSync(home, 'utf8'), applyRules(originalHome, gate.rel, gate.rules));
   assert.equal(readFileSync(main, 'utf8').split('PUI Roam on ${').length, 4);
   assert.equal(verifyBranding(root).ok, true);
   assert.deepEqual(applyBranding(root).updated, []);
@@ -373,6 +530,18 @@ test('file-based OpenCode Go plan reads require a managed key-only provider', as
   assert.equal(requests, 1);
 });
 
+test('the optional goals strip shares the composer header without replacing its notices or send path', t => {
+  const { root, roam } = makeTempRoot(t);
+  const rel = 'plugins/transcript/session-composer.tsx';
+  applyBranding(root);
+  const file = join(roam, rel);
+  const source = readFileSync(file, 'utf8');
+  assert.equal(source.match(/name: "pui\.goals\.strip-v1"/g)?.length, 1);
+  assert.ok(source.includes('header={GoalStrip === undefined ? header : <>{header}<GoalStrip session={session} conversation={conversation} send={send} /></>}'));
+  assert.ok(source.includes('send={send}'));
+  assert.equal(readFileSync(file + '.pui-original', 'utf8'), upstream(rel));
+});
+
 test('the optional cost hook keeps the native trigger, cost detail and fallback', t => {
   const { root, roam } = makeTempRoot(t);
   const file = join(roam, FIGURES);
@@ -385,6 +554,44 @@ test('the optional cost hook keeps the native trigger, cost detail and fallback'
   assert.ok(source.includes('{extra?.detail}<CostDetail '));
   assert.ok(source.endsWith(original.slice(original.indexOf('function shareOf('))));
   assert.equal(readFileSync(file + '.pui-original', 'utf8'), original);
+});
+
+test('native subagent discovery and child prompts agree with explicit PUI profiles', t => {
+  const { root, roam } = makeTempRoot(t);
+  applyBranding(root);
+  const [tool, namespace, ...prompts] = PROFILE_FILES.map(rel => readFileSync(join(roam, rel), 'utf8'));
+  assert.match(tool, /const SpawnArgs = obj\(\{[^}]*profile: described\(str/);
+  assert.match(tool, /name: "dead-code-auth", profile: "explorer"/);
+  assert.match(tool, /await tx\.forkConversation[^;]+;\s*\(await tx\.doc\(ProfileDoc, child\.id\)\)\.profile = args\.profile\.toLowerCase\(\);\s*const first:/);
+  assert.match(tool, /profile: union\(\[str\(\), nul\(\)\]\)/);
+  assert.doesNotMatch(tool, /all of yours|its model, location or tools|Promise\.all\(dirs/);
+  const instructions = namespace.match(/instructions:\s*"([^"]+)"/)[1];
+  assert.ok(instructions.length <= 400);
+  assert.match(instructions, /profile/);
+  assert.match(instructions, /background/);
+  assert.doesNotMatch(namespace, /end your turn|Promise\.all fan-out/);
+  for (const sender of prompts.slice(0, 2)) {
+    assert.match(sender, /QUESTION:/);
+    assert.match(sender, /reply/);
+    assert.doesNotMatch(sender, /for questions and notes/);
+  }
+  for (const configure of prompts.slice(2)) {
+    assert.match(configure, /Subagents cannot configure/);
+    assert.doesNotMatch(configure, /as a subagent, only your own|as a subagent: the main agent/);
+  }
+});
+
+test('foreground spawn and send register durable recovery alongside the carrier', t => {
+  const { root, roam } = makeTempRoot(t);
+  applyBranding(root);
+  const read = name => readFileSync(join(roam, 'plugins/subagents', name + '.ts'), 'utf8');
+  assert.match(read('worker'), /tasks: \[Anchor, Carrier, WaitRecovery\]/);
+  assert.match(read('tasks'), /policy: "allSettled"/);
+  const tool = read('tool');
+  assert.doesNotMatch(tool, /nothing is reported to you/);
+  assert.equal(tool.match(/If a restart interrupts the wait/g).length, 2);
+  assert.match(tool, /await watchWait\(tx, api, carrier, first\)/);
+  assert.match(tool, /await watchWait\(tx, api, carrier, input\)/);
 });
 
 test('managed runtime drift is detected, repaired and reversible', t => {

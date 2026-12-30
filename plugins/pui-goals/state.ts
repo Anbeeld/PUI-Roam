@@ -87,6 +87,7 @@ export type Goal = {
   id: string;
   objective: string;
   phase: "working" | "review" | "paused" | "stopped" | "complete";
+  blocked?: boolean;
   spent: number;
   budget?: number;
   idle: number;
@@ -118,7 +119,8 @@ function noProgressReason(limit: number): string {
   return limit === 3 ? "Three turns without progress." : `${limit} turns without progress.`;
 }
 
-function pause(g: Goal, reason: string) {
+function pause(g: Goal, reason: string, blocked = false) {
+  g.blocked = blocked;
   g.phase = "paused";
   g.note = reason;
 }
@@ -242,7 +244,7 @@ function result(g: Goal, call: ToolCall, model: string) {
   const issues = review.findings.map(f => requirement(f.requirement));
   const reason = truncate([display(review.reason), ...review.findings.map(f =>
     [f.requirement, f.evidence, f.nextStep].map(display).join(" / "))].join("\n"));
-  if (review.verdict !== "continue") return pause(g, reason);
+  if (review.verdict !== "continue") return pause(g, reason, review.verdict === "blocked");
   if (++g.rejects >= 3 || issues.some(issue => g.previous.includes(issue))) return pause(g, reason);
   g.previous = issues;
   g.phase = "working";

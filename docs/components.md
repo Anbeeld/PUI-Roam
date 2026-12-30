@@ -25,7 +25,7 @@ All plugins under `plugins/` are mirrored into `<managed-root>/plugins/` and ver
 
 | Capability | Plugin directory (`plugin.json` name) | Optional config | Documentation |
 | --- | --- | --- | --- |
-| Subagent delegation & profiles | `pui-agents` (`pui.agents`) | `config/subagents.json`, `agents/*.md` | [pui-agents README](../plugins/pui-agents/README.md) |
+| Subagent delegation & profiles | `pui-agents` (`pui.agents`) | `config/subagents.json`, `agents/*.md` | [pui-agents README](../plugins/pui-agents/README.md), [native spawn patch](subagent-profiles-patch.md) |
 | Workspace file search | `pui-files` (`pui.files`) | None | [pui-files README](../plugins/pui-files/README.md) |
 | Session goals & evidence review | `pui-goals` (`pui.goals`) | `config/pi-goal.json` | [pui-goals README](../plugins/pui-goals/README.md) |
 | Owner-controlled model visibility | `pui-model-visibility` (`pui.model-visibility`) | Stored in plugin table | [pui-model-visibility README](../plugins/pui-model-visibility/README.md), [model-visibility-patch.md](model-visibility-patch.md) |
@@ -54,7 +54,7 @@ PUI-Roam/
 |   |-- pi-roam-user-recovery/    vendored owner-assisted account recovery plugin
 |   |-- pui-agents/               Explorer/Worker roles, custom profiles, routing, Durable queue
 |   |-- pui-files/                bounded workspace ls/find/grep via ExecutionEnv
-|   |-- pui-goals/                /goal commands, continuation limits, same-model review
+|   |-- pui-goals/                /goal commands, composer strip, continuation limits, same-model review
 |   |-- pui-model-visibility/     owner-controlled model picker filtering
 |   |-- pui-native/               peer discovery, transcript reads, session actions and Copy ID
 |   |-- pui-policy/               model_list, model-policy, reasoning summaries, load_skill
@@ -68,16 +68,41 @@ PUI-Roam/
 |   |-- target.js                 named Pi (--pi / PUI_ROAM_PI) and PUI_ROAM_DIR target resolver
 |   |-- config-schemas.js         validators for optional <managed-root>/config/*.json files
 |   |-- branding.js               runtime patcher, verifier, and .pui-original restorer
+|   |-- subagent-profiles.js      spawn schema, profile keys, delegation prompts and interrupted wait recovery
 |   |-- icons.js                  logo grid runs and web icon install/verify/restore helper
 |   |-- generate-icons.js         deterministic PNG and macOS vector generator and checker
 |   |-- approval-routing.js       initiator-preferred approval routing overlay
+|   |-- elevation-fallback.js     rerouting when no elevation recipient can answer
+|   |-- grant-revoke.js           original approver checks for revoking a specific grant
 |   |-- role-grants.js            temporary grants, role resolution and expiry notices
 |   |-- role-requests.js          role-scoped ask_elevation request handling overlay
 |   |-- role-ui.js                temporary access tool and UI overlay
+|   |-- app-registry.js           appServer registration, plugin identity and per-person app list
+|   |-- app-registry-settings.js  registered app checks for role, type and provider settings
+|   |-- app-gate.js               web view matching, Home tiles, app switcher and direct links
+|   |-- app-role-management.js    owner controls for stored app roles and workspace type mappings
+|   |-- app-roles.js              server-side role inheritance, discovery and live access updates
+|   |-- app-role-ui.js            All people settings and Share labels for inherited app roles
+|   |-- app-ownership.js          stored app assignments and inheritance for live and archived work
+|   |-- app-boundary.js           app restrictions on top-level workspace actions
+|   |-- app-boundary-ui.js        workspace action controls and inherited Admin guidance
+|   |-- app-write-policy.js       creation, move, archive, restore and removal checks across apps
+|   |-- app-action-ui.js          live workspace actions, creation choices and move destinations
+|   |-- app-transfer.js           app transfer permissions, access previews and confirmation
+|   |-- app-transfer-ui.js        app destinations, bulk session selection and access review in Move
+|   |-- provider-apps.js          per-account app restrictions for model discovery and agent use
+|   |-- provider-app-ui.js        provider App access checkboxes and clearing unavailable draft models
+|   |-- app-provider-policy.js    destination model previews and provider checks during creation
+|   |-- provider-move.js          provider access losses in move previews
+|   |-- app-messages.js           app-specific dictionaries for built-in controls
+|   |-- app-navigation.js         navigation assignments, sidebar paths, pins and archives
+|   |-- app-navigation-settings.js  Global Admin switch for sidebars on this Pi
+|   |-- app-navigation-web.js     app-aware workspace creation and navigation hooks
 |   |-- project-policy.js         workspace project sharing defaults policy overlay
 |   |-- project-identity.js       authenticated call-initiator attribution overlay
 |   |-- project-web.js            Project defaults UI controls overlay
 |   |-- model-visibility.js       model picker and settings visibility overlay
+|   |-- goal-strip.js             optional goal strip above the session message field
 |   |-- usage-footer.js           session footer cost/limits hook overlay
 |   |-- usage-provider.js         OpenCode Go file-configured account helper overlay
 |   |-- standalone.js             self-contained runtime copy and launcher shim helper
