@@ -28,12 +28,13 @@ This experimental distribution runs a local Pi Roam server with exact pinned dep
 - **[Translate built-in controls](docs/app-messages-patch.md).** Apps can customize labels, hints and screen-reader text for each language. Changing your Roam language updates open apps immediately.
 - **Control shared workspaces and account access.** Lets Pi Owners hide models from pickers via [Model visibility](docs/model-visibility-patch.md), configure [Project defaults](docs/project-defaults-patch.md) separately from session sharing, and recover non-owner accounts via [Account recovery](plugins/pi-roam-user-recovery/README.md).
 - **Maintain as one pinned distribution.** Verifies bundled Node `26.15.1` and Pi Roam `1.12.0`, tracks plugins with SHA-256 receipts, supports offline and idle-wait updates with rollback, and offers a standalone install plus opt-in OS login autostart.
+- **[Update PUI Roam](#update-pui-roam)** from the command line or Pi Owner settings. Updates are manual by default. Choose an optional schedule in Roam or through your operating system.
 
 ## Requirements
 
 - Windows, macOS, or Linux
 - A recent Node.js installation with npm and install scripts enabled for `npm ci` (developed with Node 24 and npm 11; npm scripts execute the project's pinned private Node `26.15.1` and Pi Roam `1.12.0`)
-- Git (required for `--ref` auto-updates and checked by `doctor`)
+- `git` and `npm` on PATH for `self-update`, including standalone installs and scheduled checks. Both are checked up front. `doctor` checks Git, which is also required by `update --auto --ref`.
 - Google Chrome installed locally for Playwright browser automation (`pui_browser`)
 - `systemd --user` on Linux only when enabling opt-in login autostart
 
@@ -62,8 +63,10 @@ The [translations plugin](plugins/pui-translations/README.md) comes with setup a
 | --- | --- |
 | `--pi <name>` / `PUI_ROAM_PI` | Select a named Pi (defaults to `pui-roam`; `--pi` takes precedence). Names are 1–32 chars matching `[a-z0-9][a-z0-9_-]*`. Managed root is `~/.config/pi/server/<name>` (Linux honors `XDG_CONFIG_HOME`); Roam creates its separate data directory on first start. |
 | `PUI_ROAM_DIR` | Set an absolute path before every command for an isolated directory instance (takes precedence over `PUI_ROAM_PI`, conflicts with explicit `--pi`, and does not register a named Pi). Use an empty directory for a new install or an existing managed root (including the previous default `~/.pui-roam`, expanded to an absolute path). |
-| `npm run install:standalone [-- --dir <path>]` | Copy the app, plugins (excluding tests), assets, scripts, and `node_modules` into a self-contained runtime (`%LOCALAPPDATA%\pui-roam\app` on Windows, `~/.local/share/pui-roam/app` on macOS/Linux) with a `.pui-roam-runtime` marker and `pui-roam` / `pui-roam.cmd` shim. `--dir` selects only the application destination, not the instance root. The git checkout can then be removed. |
+| `npm run install:standalone [-- --dir <path> --repo <url>]` | Copy the app, plugins (excluding tests), assets, scripts, and `node_modules` into a self-contained runtime (`%LOCALAPPDATA%\pui-roam\app` on Windows, `~/.local/share/pui-roam/app` on macOS/Linux) with a `.pui-roam-runtime` marker and `pui-roam` / `pui-roam.cmd` shim. `--dir` selects only the application destination, not the instance root. Keep the destination separate from the checkout, managed root and Roam data. Use `--repo` to save a trusted update source. The Git checkout can then be removed. |
 | `npm run autostart:enable [-- --app-dir <path>]` | Register an opt-in OS login launcher recording the active `PUI_ROAM_PI` or `PUI_ROAM_DIR` target with a SHA-256 integrity marker (Windows Startup VBS, macOS LaunchAgent, or Linux systemd user unit). |
+
+Login autostart and [automatic updates](#automatic-updates) are independent. For a standalone copy, point each launcher at its app directory with `--app-dir`.
 
 **Server and clients.** Setup refuses an unmanaged named Pi with existing config or data. Starting the server through PUI Roam uses its locally patched runtime; if `Roam.app` starts the Pi itself, it runs upstream Roam without local runtime patches. PUI Roam verifies its own pins strictly and accepts a running stable Roam server from `1.12.0` up to (excluding) `2.0.0`, reporting any difference from the pin.
 
@@ -82,21 +85,52 @@ npm run rollback
 npm run remove
 ```
 
-Pass `-- --pi <name>` on any command to target a non-default named Pi (for example, `npm start -- --pi work`).
+Pass `-- --pi <name>` on commands that select a Pi to target a non-default named Pi (for example, `npm start -- --pi work`).
 
 - **Start and restart:** `npm start` launches the server and prints its loopback address. `npm run restart` verifies pins, restarts the running server, and rechecks loaded plugins. Use `npm run login` to sign in again, and finish active work before `npm run stop`.
-- **Doctor:** Runs read-only checks on the running server, pinned runtime, plugin receipts, loaded plugins, managed runtime patches, optional JSON configs in `config/`, `.pui-runtime.json`, autostart state, partial recovery directories, and `git` availability.
+- **Doctor:** Runs read-only checks on the running server, pinned runtime, plugin receipts, loaded plugins, managed runtime patches, optional JSON configs in `config/`, `.pui-runtime.json`, login autostart and OS update schedule status, partial recovery directories, and `git` availability.
 - **Update (offline):** Stop the server first (`npm run stop`), run `npm ci` after changing checkout versions, then run `npm run update` to install the checkout's plugins and reapply managed runtime patches.
 - **Update (idle-wait):** `npm run update -- --auto [--timeout 120] [--ref <tag|branch>]` (alias `--wait-idle`) optionally checks out a validated ref in a clean git checkout, waits until `pi-roam status` reports no active workers, stops the server, applies plugins and patches, and restarts the server automatically. If applying the new release or restarting fails after the plugin receipt changes, it attempts to roll back managed plugins and restart the prior server. Outcomes are logged to `.pui-releases/last.log`; check it if manual recovery is needed.
 - **Rollback:** Swaps installed plugins with the last archived set while leaving the runtime, dependencies, sessions, and config unchanged.
 - **Remove:** Archives managed plugins, removes `.pui-runtime.json`, and restores `.pui-original` runtime backups while preserving unrelated plugins and instance data. Use `rollback` to undo removal or `update` to reinstall.
 - **Standalone and autostart removal:** `npm run uninstall:standalone` removes a standalone copy only when its `.pui-roam-runtime` marker is valid. `npm run autostart:disable` disables and removes the OS autostart entry only when its canonical SHA-256 integrity marker matches verbatim; user-modified or foreign entries are preserved.
 
-After any update, rollback, or restoration, run `npm start` and `npm run doctor`. The check fails if a managed runtime patch or icon has drifted. Run `npm test` from the checkout for the automated test suite. See the [patch reference](docs/patches.md#lifecycle-locking-standalone-and-autostart) for locking and interrupted-maintenance recovery rules.
+After an offline update, rollback, or restoration, run `npm start` and `npm run doctor`. The check fails if a managed runtime patch or icon has drifted. Run `npm test` from the checkout for the automated test suite. See the [patch reference](docs/patches.md#lifecycle-locking-standalone-and-autostart) for locking and interrupted-maintenance recovery rules.
 
 **Upgrading custom apps to v1.0.3.** If your app uses `appView.dictionary`, [group its messages by locale](docs/app-messages-patch.md#upgrading-to-v103) within each namespace. The old flat format is no longer supported.
 
 **Upgrading custom apps to v1.0.2.** If your plugin only calls `appView`, [register the app](docs/app-navigation-patch.md#register-an-app-in-v102) with `appServer(self, id)` in the same plugin's server facet when you update the runtime. Use the ID of the web view. Without a matching registration the app is unavailable, even through a direct app link.
+
+## Update PUI Roam
+
+**Updates are manual by default.** A Pi Owner can open **Global → Settings → This Pi → PUI Roam updates**, choose **Check for updates**, then **Update now** when a newer release is available and maintenance is idle. The [Updates plugin](plugins/pui-updates/README.md) launches a detached process. Reconnect after the restart and reopen the panel to see the outcome.
+
+From a clean Git checkout, check the latest stable `vX.Y.Z` tag and then install it with these commands.
+
+```sh
+npm run self-update -- --check
+npm run self-update
+```
+
+For a standalone install, use `pui-roam self-update --check` and `pui-roam self-update`. The updater builds and verifies the release before stopping a running Pi. It waits for idle workers, switches the runtime and managed plugins, restarts a previously running server and runs `doctor`. A stopped Pi stays offline. A successful Git update leaves HEAD detached at the selected commit.
+
+| Option | Effect |
+| --- | --- |
+| `--check` | Report the selected release without installing it. |
+| `--json` | Return JSON. Use `npm run --silent self-update -- --check --json` to suppress npm's banner. |
+| `--ref <tag-or-branch>` | Select a specific ref. For branches and non-release tags, the package version is checked during staging. |
+| `--repo <url-or-path>` | Use a trusted, credential-free Git URL or absolute path. Defaults to checkout `origin` or the standalone copy's saved source, falling back to the PUI Roam repository for standalone installs. |
+| `--timeout <seconds>` | Wait up to this long for idle workers (default 120 seconds). |
+| `--force` | Allow the same or an older version. Ownership and collision checks still apply. |
+
+Local custom plugins, `config/` and Roam data stay in place. If an unmanaged plugin conflicts with an incoming directory or manifest name, the update stops. If switching or verification fails, the updater attempts to restore the previous runtime and managed plugins. Check `.pui-releases/last.log` for recovery details.
+
+### Automatic updates
+
+Choose one schedule if you want automatic updates. Both start disabled.
+
+- **In Roam**, turn on **Automatic updates** in the same Pi Owner panel. The running server checks every 24 hours by default, even with the browser closed. This works on Windows, macOS and Linux VPS hosts without systemd or cron. Turn it off in the panel.
+- **Through the OS**, run `npm run autoupdate:enable` for daily checks or `npm run autoupdate:enable -- --interval 12` for a 12-hour interval. Options include `--interval` (1–168 whole hours), `--app-dir`, `--repo`, `--timeout` and `--pi`. Linux uses a systemd user timer with automatic crontab fallback, macOS a LaunchAgent and Windows a Scheduled Task. Run `npm run doctor` to inspect status and `npm run autoupdate:disable` to remove the managed schedule. Modified or foreign entries are preserved.
 
 ## Work across apps
 
@@ -151,7 +185,7 @@ PUI Roam builds on open-source projects from the Pi and Roam ecosystem. Thank yo
 | [Jan Bureš's Usage](plugins/pui-usage/README.md) 0.1.0 (adapted) | Plan limit polling, Usage page, footer integration, and Codex Fast mode |
 | [narumiruna auto-title](plugins/pui-session/README.md) (adapted) | First-prompt automatic session title generation |
 
-See the [component reference](docs/components.md) for all 12 managed plugins and the repository layout.
+See the [component reference](docs/components.md) for all 13 managed plugins and the repository layout.
 
 ## Configuration and patches
 

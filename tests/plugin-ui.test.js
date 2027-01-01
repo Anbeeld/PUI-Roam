@@ -7,9 +7,9 @@ import { confirmation } from '../plugins/pi-roam-user-recovery/confirmation.ts';
 import { linkOrigin } from '../plugins/pi-roam-user-recovery/server.ts';
 
 const locales = ['de', 'en', 'es', 'fr', 'ja', 'ko', 'ru', 'zh-Hans', 'zh-Hant'];
-for (const plugin of ['pui-goals', 'pui-native', 'pui-model-visibility', 'pi-roam-user-recovery']) {
+for (const plugin of ['pui-goals', 'pui-native', 'pui-model-visibility', 'pi-roam-user-recovery', 'pui-updates']) {
   test(plugin + ' has complete UI catalogs in every supported language', async () => {
-    const { messages } = await import('../plugins/' + plugin + '/messages.ts');
+    const { messages } = await import('../plugins/' + plugin + (plugin === 'pui-updates' ? '/plugin.ts' : '/messages.ts'));
     const catalogs = new Map(messages.translations.map(item => [item.locale, item.messages]));
     assert.deepEqual([...catalogs.keys()].sort(), locales);
     const english = catalogs.get('en');

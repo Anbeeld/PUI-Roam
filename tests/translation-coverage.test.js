@@ -90,7 +90,7 @@ test('every built-in and managed plugin has one title and description per langua
   const names = [join(roam, 'plugins'), plugins].flatMap(root =>
     readdirSync(root, { withFileTypes: true }).filter(entry => entry.isDirectory())
       .map(entry => JSON.parse(readFileSync(join(root, entry.name, 'plugin.json'))).name)).sort();
-  assert.equal(names.length, 56);
+  assert.equal(names.length, 57);
   for (const locale of locales) {
     const texts = entries.get(PluginTexts).filter(entry => entry.locale === locale)
       .flatMap(entry => Object.entries(entry.plugins));

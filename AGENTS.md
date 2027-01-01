@@ -12,7 +12,8 @@ PUI Roam pairs Pi Roam's Coding app and Durable runtime with PUI's delegation, r
 
 ## Architecture
 
-- `scripts/roam.js` is the CLI entry point for `setup`, `start`, `restart`, `login`, `doctor`, `stop`, `update` (offline and `--auto`/`--wait-idle`), `rollback`, `remove`, `install:standalone`, `uninstall:standalone`, `autostart:enable`, and `autostart:disable`.
+- `scripts/roam.js` is the CLI entry point for `setup`, `start`, `restart`, `login`, `doctor`, `stop`, `update` (offline and `--auto`/`--wait-idle`), `self-update`, `rollback`, `remove`, `install:standalone`, `uninstall:standalone`, `autostart:enable`, `autostart:disable`, `autoupdate:enable`, and `autoupdate:disable`.
+- `scripts/self-update.js` stages and verifies releases, swaps checkout or standalone runtimes, and coordinates rollback. `scripts/autoupdate.js` manages opt-in OS schedules and verifies their SHA-256 ownership markers.
 - `scripts/lifecycle.js` and `scripts/archive.js` own `.pui-busy/owner.json` locking, SHA-256 plugin receipts, staged atomic swaps, archive membership verification, idle-wait auto-updates, rollback, and `.pui-releases/last.log`.
 - `scripts/target.js` resolves named Pi targets (`--pi`, `PUI_ROAM_PI`, default `pui-roam`) and isolated directory targets (`PUI_ROAM_DIR`).
 - `scripts/config-schemas.js` defines the schema validators for the six optional JSON files in `<managed-root>/config/`.

@@ -1,15 +1,17 @@
 import { spawnSync } from 'node:child_process';
 import { randomUUID } from 'node:crypto';
 import { constants, copyFileSync, lstatSync, mkdirSync, readFileSync, readdirSync, renameSync, rmSync, statSync, writeFileSync } from 'node:fs';
+import { createRequire } from 'node:module';
 import { isAbsolute, join, resolve } from 'node:path';
 import { autostartStatus, disableAutostart, enableAutostart } from './autostart.js';
 import { applyBranding, restoreBranding, verifyBranding } from './branding.js';
 import { validateConfigSchema } from './config-schemas.js';
 import { autoUpdate, cliFailureReason, findPartialRecoveryDirs, instanceArgs, manage, parseStatusOutput, redactCliOutput, validateGitRef } from './lifecycle.js';
-import { defaultStandaloneDir, installStandalone, uninstallStandalone } from './standalone.js';
+import { defaultStandaloneDir, installStandalone, uninstallStandalone, validateRepo } from './standalone.js';
 import { cliTarget, namedPaths, validatePiName } from './target.js';
 
 const root = resolve(import.meta.dirname, '..');
+const loadAutoupdate = () => createRequire(import.meta.url)('./autoupdate.js');
 const upstream = join(root, 'node_modules/@earendil-works/pi-roam');
 const OPTIONAL_CONFIG_FILES = [
   'model-policy.json',
@@ -193,6 +195,13 @@ export function getStatus(dir, piName) {
   return parseStatusOutput(result.status, result.stdout);
 }
 
+export function verifyBuild() {
+  loadAndVerifyPins(true);
+  applyBranding(root);
+  const result = verifyBranding(root);
+  if (!result.ok) throw Error('Branding check failed: ' + result.problems.join('; '));
+}
+
 function loadAndVerifyPins(checkDeps) {
   const pins = readJSON(join(root, 'package.json')).dependencies;
   if (process.versions.node !== pins.node || readJSON(join(upstream, 'package.json')).version !== pins['@earendil-works/pi-roam']) {
@@ -219,17 +228,40 @@ export function formatAutostartStatus(opts = {}) {
   }
 }
 
+export function formatAutoupdateStatus(opts = {}) {
+  try {
+    const st = loadAutoupdate().autoupdateStatus(opts);
+    if (!st.enabled) return `Autoupdate: disabled (${st.path})`;
+    if (st.owned) return `Autoupdate: enabled (managed) (${st.path})`;
+    return `Autoupdate: present (${st.reason}) (${st.path})`;
+  } catch (error) {
+    return `Autoupdate: unsupported (${error.message})`;
+  }
+}
+
 export function parseCliArgs(argv) {
   const command = argv[0];
-  const options = {};
+  const scheduling = command === 'autoupdate:enable';
+  const options = scheduling ? { intervalHours: 24 } : {};
   for (let i = 1; i < argv.length; i += 1) {
     const arg = argv[i];
-    if (arg === '--auto' || arg === '--wait-idle') {
+    if (command === 'autoupdate:disable' || (scheduling && !/^--(?:interval|repo|timeout|app-dir|pi)(?:=|$)/.test(arg))) {
+      throw Error(`Unknown option: ${arg}`);
+    }
+    if (scheduling && (arg === '--interval' || arg.startsWith('--interval='))) {
+      options.intervalHours = loadAutoupdate().validateInterval(arg === '--interval' ? argv[++i] : arg.slice(11));
+    } else if (command === 'self-update' && ['--check', '--json', '--force'].includes(arg)) {
+      options[arg.slice(2)] = true;
+    } else if (command === 'self-update' && ['--apply-phase', '--swap-phase'].includes(arg)) {
+      options.phase = arg.slice(2);
+    } else if (['self-update', 'install:standalone', 'autoupdate:enable'].includes(command) && (arg === '--repo' || arg.startsWith('--repo='))) {
+      options.repo = validateRepo(arg === '--repo' ? argv[++i] : arg.slice(7));
+    } else if (command !== 'self-update' && (arg === '--auto' || arg === '--wait-idle')) {
       options.auto = true;
     } else if (arg === '--timeout' || arg.startsWith('--timeout=')) {
       const raw = arg === '--timeout' ? argv[++i] : arg.slice('--timeout='.length);
       const seconds = Number(raw);
-      if (!raw || !Number.isFinite(seconds) || seconds <= 0) {
+      if (!raw || !Number.isFinite(seconds * 1000) || seconds <= 0) {
         throw Error(`Invalid --timeout value: ${raw ?? '(missing)'}`);
       }
       options.timeoutMs = seconds * 1000;
@@ -238,37 +270,40 @@ export function parseCliArgs(argv) {
       options.ref = validateGitRef(raw);
     } else if (arg === '--pi' || arg.startsWith('--pi=')) {
       options.pi = validatePiName(arg === '--pi' ? argv[++i] : arg.slice('--pi='.length));
-    } else if (arg === '--dir' || arg.startsWith('--dir=')) {
+    } else if (command !== 'self-update' && (arg === '--dir' || arg.startsWith('--dir='))) {
       const raw = arg === '--dir' ? argv[++i] : arg.slice('--dir='.length);
       if (!raw) throw Error('Missing value for --dir');
       options.targetDir = raw;
-    } else if (arg === '--app-dir' || arg.startsWith('--app-dir=')) {
+    } else if (command !== 'self-update' && (arg === '--app-dir' || arg.startsWith('--app-dir='))) {
       const raw = arg === '--app-dir' ? argv[++i] : arg.slice('--app-dir='.length);
-      if (!raw) throw Error('Missing value for --app-dir');
+      if (!raw || (scheduling && raw.startsWith('--'))) throw Error('Missing value for --app-dir');
       options.appDir = raw;
     } else {
       throw Error(`Unknown option: ${arg}`);
     }
   }
-  if ((options.timeoutMs !== undefined || options.ref !== undefined) && !options.auto) {
+  if (!scheduling && command !== 'self-update' && (options.timeoutMs !== undefined || options.ref !== undefined) && !options.auto) {
     throw Error('--timeout and --ref require --auto or --wait-idle');
   }
   return { command, options };
 }
 
 const KNOWN_COMMANDS = [
-  'setup', 'start', 'restart', 'login', 'doctor', 'stop', 'update', 'rollback', 'remove',
+  'setup', 'start', 'restart', 'login', 'doctor', 'stop', 'update', 'rollback', 'remove', 'self-update',
   'install:standalone', 'uninstall:standalone', 'autostart:enable', 'autostart:disable',
+  'autoupdate:enable', 'autoupdate:disable',
 ];
 
-export function run(command, dirOrTarget, source = join(root, 'plugins'), { pi, brand = true, auto = false, timeoutMs = 120_000, ref, targetDir, appDir, autostart } = {}) {
+export function run(command, dirOrTarget, source = join(root, 'plugins'), options = {}) {
+  const { pi, brand = true, auto = false, timeoutMs = 120_000, ref, targetDir, appDir, autostart, repo } = options;
   if (!KNOWN_COMMANDS.includes(command)) {
     throw Error('Unknown command');
   }
   if (command === 'install:standalone') {
     loadAndVerifyPins(true);
     const dst = targetDir ?? defaultStandaloneDir();
-    const result = installStandalone(root, dst);
+    const paths = typeof dirOrTarget === 'string' ? { dir: dirOrTarget } : namedPaths(dirOrTarget?.pi ?? pi ?? 'pui-roam');
+    const result = installStandalone(root, dst, { managedRoot: paths.dir, dataDir: paths.data, repoUrl: repo });
     console.log(`PUI Roam standalone runtime installed at ${result.targetDir} (shim: ${result.shimPath})`);
     return result;
   }
@@ -277,6 +312,12 @@ export function run(command, dirOrTarget, source = join(root, 'plugins'), { pi, 
     const result = uninstallStandalone(dst);
     if (result.removed) console.log(`Removed standalone runtime at ${result.targetDir}`);
     else console.log(`Standalone runtime not found at ${result.targetDir}`);
+    return result;
+  }
+  if (command === 'autoupdate:disable') {
+    const result = loadAutoupdate().disableAutoupdate(options.autoupdate);
+    if (result.preserved) console.warn(`Autoupdate entry preserved (${result.reason}): ${result.path}`);
+    else console.log(`Autoupdate ${result.removed ? 'disabled' : 'not installed'} (${result.path})`);
     return result;
   }
   if (command === 'autostart:disable') {
@@ -291,6 +332,19 @@ export function run(command, dirOrTarget, source = join(root, 'plugins'), { pi, 
   const piName = directoryMode ? undefined : dirOrTarget?.pi ?? pi;
   const target = directoryMode ? { dir: dirOrTarget } : { piName, ...namedPaths(piName) };
   const { dir } = target;
+  if (command === 'self-update') {
+    return import('./self-update.js').then(({ internalPhase, selfUpdate }) => options.phase
+      ? internalPhase(options.phase, root, applyRelease)
+      : selfUpdate({ ...options, root, target }));
+  }
+  if (command === 'autoupdate:enable') {
+    const result = loadAutoupdate().enableAutoupdate({
+      ...options.autoupdate, appDir: appDir ?? root, piName, instanceDir: directoryMode ? dir : undefined,
+      intervalHours: options.intervalHours, repo, timeoutMs: options.timeoutMs,
+    });
+    console.log(`Autoupdate enabled at ${result.path}`);
+    return result;
+  }
   if (command === 'autostart:enable') {
     const selection = directoryMode ? { instanceDir: dir } : { piName };
     const result = enableAutostart({ ...autostart, appDir: appDir ?? root, ...selection });
@@ -353,13 +407,27 @@ export function run(command, dirOrTarget, source = join(root, 'plugins'), { pi, 
     dir,
     source,
     prepare,
-    names => launch(command, target, pins, names, brand, autostart),
+    names => launch(command, target, pins, names, brand, autostart, false, options.autoupdate),
     afterChange,
     piName,
   );
 }
 
-function launch(command, target, pins, names, brand = true, autostart = {}) {
+function applyRelease({ target, token, action, wasRunning }) {
+  const { dir, piName } = target;
+  const source = join(root, 'plugins');
+  const pins = loadAndVerifyPins(true);
+  const locked = (command, callback, afterChange) =>
+    manage(command, dir, source, prepare, callback, afterChange, piName, token);
+  if (action === 'rollback') return locked('rollback');
+  if (action === 'restart') return locked('start', names => launch('start', target, pins, names));
+  if (action !== 'apply') throw Error('Unknown self-update action');
+  locked('update', undefined, () => writeRuntime(dir));
+  if (wasRunning) locked('start', names => launch('start', target, pins, names));
+  locked('doctor', names => launch('doctor', target, pins, names, true, {}, !wasRunning));
+}
+
+function launch(command, target, pins, names, brand = true, autostart = {}, offline = false, autoupdate = {}) {
   const { dir } = target;
   if (command === 'setup') {
     console.log(`PUI Roam prepared at ${dir}`);
@@ -382,6 +450,8 @@ function launch(command, target, pins, names, brand = true, autostart = {}) {
       console.warn('Warning: git is not available in PATH.');
     }
     console.log(formatAutostartStatus(autostart));
+    console.log(formatAutoupdateStatus(autoupdate));
+    if (offline) return;
   }
   const output = command === 'doctor' ? '' : cli(target, command === 'restart' ? 'restart' : 'start');
   let status;
@@ -419,9 +489,16 @@ if (import.meta.main) {
   (async () => {
     try {
       const { command, options } = parseCliArgs(process.argv.slice(2));
-      await run(command, cliTarget(options), undefined, options);
+      const result = await run(command, cliTarget(options), undefined, options);
+      if (command === 'self-update' && result) {
+        console.log(options.json ? JSON.stringify(result) : result.message);
+      }
     } catch (error) {
-      console.error(error.message);
+      if (process.argv[2] === 'self-update') {
+        const message = redactCliOutput(error.message);
+        if (process.argv.includes('--json')) console.log(JSON.stringify({ ok: false, error: message }));
+        else console.error(message);
+      } else console.error(error.message);
       process.exitCode = 1;
     }
   })();

@@ -1,5 +1,5 @@
 import { spawnSync } from 'node:child_process';
-import { createHash } from 'node:crypto';
+import { createHash, randomUUID } from 'node:crypto';
 import { cpSync, lstatSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, renameSync, rmdirSync, rmSync, writeFileSync } from 'node:fs';
 import { basename, isAbsolute, join } from 'node:path';
 import { verifyArchiveMembership } from './archive.js';
@@ -19,6 +19,7 @@ export function instanceArgs(dir, piName) {
 
 export function redactCliOutput(text, limit = 600) {
   const cleaned = String(text ?? '')
+    .replace(/([a-z][\w+.-]*:\/\/)[^\s/"'<>]+@/gi, '$1[redacted]@')
     .replace(/(?:https?:\/\/[^\s"'<>]*)?\/(?:_pi-roam|_p4)\/sign-in\/owner\/[^\s"'<>]*/gi, '[redacted owner link]')
     .replace(/\r\n/g, '\n')
     .trim();
@@ -137,13 +138,13 @@ function formatOwner(owner) {
   return `PID ${owner.pid} (${command}, started ${startedAt})`;
 }
 
-function acquireLock(dir, lock, command) {
+function acquireLock(dir, lock, command, handoff) {
   const writeOwner = () => {
-    const owner = { pid: process.pid, command, startedAt: new Date().toISOString() };
-    writeFileSync(join(lock, 'owner.json'), JSON.stringify(owner) + '\n', { flag: 'wx' });
+    const owner = { pid: process.pid, command, startedAt: new Date().toISOString(), handoff };
+    writeFileSync(join(lock, 'owner.json'), JSON.stringify(owner) + '\n', { flag: 'wx', mode: 0o600 });
   };
   try {
-    mkdirSync(lock);
+    mkdirSync(lock, { mode: 0o700 });
     writeOwner();
     return;
   } catch (error) {
@@ -155,7 +156,7 @@ function acquireLock(dir, lock, command) {
     const ownerPath = join(lock, 'owner.json');
     if (stat(ownerPath)?.isFile()) rmSync(ownerPath);
     rmdirSync(lock);
-    mkdirSync(lock);
+    mkdirSync(lock, { mode: 0o700 });
     writeOwner();
     console.warn(`Reclaimed stale .pui-busy lock from dead ${formatOwner(owner)}`);
     return;
@@ -172,7 +173,65 @@ function releaseLock(lock) {
   if (stat(lock)?.isDirectory()) rmdirSync(lock);
 }
 
-function writeLastLog(dir, command, startedAt, error, extra = {}) {
+const digest = token => createHash('sha256').update(token).digest('hex');
+
+export function lockSelfUpdate(dir) {
+  if (!isAbsolute(dir)) throw Error('PUI_ROAM_DIR must be absolute');
+  directory(dir);
+  const marker = join(dir, '.pui-roam');
+  if (!stat(marker)?.isFile() || readFileSync(marker, 'utf8') !== '1\n') throw Error('Expected dedicated PUI Roam directory');
+  directory(join(dir, '.pui-releases'));
+  const token = randomUUID();
+  acquireLock(dir, join(dir, '.pui-busy'), 'self-update', digest(token));
+  return token;
+}
+
+export function verifySelfUpdateLock(dir, token) {
+  const owner = readLockOwner(join(dir, '.pui-busy'));
+  if (!token || owner?.command !== 'self-update' || owner.handoff !== digest(token) || isPidProvablyDead(owner.pid)) {
+    throw Error('Invalid self-update lock handoff');
+  }
+  return owner;
+}
+
+export function transferSelfUpdateLock(dir, token, pid) {
+  const owner = verifySelfUpdateLock(dir, token);
+  if (owner.pid !== process.pid) throw Error('Not the lock owner');
+  const file = join(dir, '.pui-busy/owner.json');
+  const temp = file + '.' + randomUUID();
+  try {
+    writeFileSync(temp, JSON.stringify({ ...owner, pid }), { flag: 'wx', mode: 0o600 });
+    renameSync(temp, file);
+  } finally {
+    rmSync(temp, { force: true });
+  }
+}
+
+export function unlockSelfUpdate(dir, token) {
+  if (verifySelfUpdateLock(dir, token).pid !== process.pid) throw Error('Not the lock owner');
+  releaseLock(join(dir, '.pui-busy'));
+}
+
+export function checkPluginUpdate(dir, source) {
+  const live = join(dir, 'plugins');
+  const current = readReceipt(join(dir, '.pui-releases/active.json'));
+  inspect(live, current.plugins);
+  directory(join(dir, 'config'));
+  const identities = new Set();
+  for (const name of Object.keys(inspect(source))) {
+    if (!Object.hasOwn(current.plugins, name) && stat(join(live, name))) throw Error('Unmanaged collision: ' + name);
+    identities.add(json(join(source, name, 'plugin.json')).name);
+  }
+  for (const entry of readdirSync(live, { withFileTypes: true })) {
+    if (!entry.isDirectory() || Object.hasOwn(current.plugins, entry.name)) continue;
+    const manifest = join(live, entry.name, 'plugin.json');
+    if (stat(manifest)?.isFile() && identities.has(json(manifest).name)) {
+      throw Error('Unmanaged collision: ' + entry.name);
+    }
+  }
+}
+
+export function writeLastLog(dir, command, startedAt, error, extra = {}) {
   const state = join(dir, '.pui-releases');
   if (!stat(state)?.isDirectory()) return;
   const finishedAt = new Date().toISOString();
@@ -189,11 +248,18 @@ function writeLastLog(dir, command, startedAt, error, extra = {}) {
     lines.push(`${key}=${String(value).replace(/[\r\n]+/g, ' ')}`);
   }
   if (error) {
-    const message = String(error?.message ?? error).replace(/[\r\n]+/g, ' ');
+    const message = redactCliOutput(error?.message ?? error).replace(/[\r\n]+/g, ' ');
     lines.push(`error=${message}`);
   }
   try {
-    writeFileSync(join(state, 'last.log'), lines.join('\n') + '\n', 'utf8');
+    const file = join(state, 'last.log');
+    const temp = file + '.' + randomUUID();
+    try {
+      writeFileSync(temp, lines.join('\n') + '\n', { flag: 'wx', mode: 0o600 });
+      renameSync(temp, file);
+    } finally {
+      rmSync(temp, { force: true });
+    }
   } catch {
     // Do not mask the primary operation result if diagnostic log writing fails.
   }
@@ -535,7 +601,7 @@ function change(command, dir, source, state, current, piName) {
   }
 }
 
-export function manage(command, dir, source, prepare, launch, afterChange, piName) {
+export function manage(command, dir, source, prepare, launch, afterChange, piName, lockToken) {
   const maintenance = ['update', 'rollback', 'remove'].includes(command);
   const readOnly = command === 'doctor';
   const logged = ['setup', 'update', 'rollback', 'remove'].includes(command);
@@ -549,7 +615,9 @@ export function manage(command, dir, source, prepare, launch, afterChange, piNam
   }
   if (!stat(marker)?.isFile() || readFileSync(marker, 'utf8') !== '1\n') throw Error('Expected dedicated PUI Roam directory');
   const lock = join(dir, '.pui-busy');
-  if (readOnly) {
+  if (lockToken !== undefined) {
+    verifySelfUpdateLock(dir, lockToken);
+  } else if (readOnly) {
     if (stat(lock)) {
       const owner = readLockOwner(lock);
       throw Error(`Instance is busy: ${lock} held by ${formatOwner(owner)}`);
@@ -615,7 +683,7 @@ export function manage(command, dir, source, prepare, launch, afterChange, piNam
     opError = error;
     throw error;
   } finally {
-    if (logged) writeLastLog(dir, command, startedAt, opError);
-    if (!readOnly) releaseLock(lock);
+    if (logged && !lockToken) writeLastLog(dir, command, startedAt, opError);
+    if (!readOnly && !lockToken) releaseLock(lock);
   }
 }

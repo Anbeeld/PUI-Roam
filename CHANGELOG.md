@@ -1,5 +1,13 @@
 # Changelog
 
+## v1.0.4
+
+- **[Update PUI Roam](README.md#update-pui-roam)** on Windows, macOS and Linux with `npm run self-update` in a Git checkout or `pui-roam self-update` in a standalone install. Check first with `--check`, get machine-readable output with `--json`, choose a release and source with `--ref` and `--repo`, set the idle wait with `--timeout` or reinstall an equal or older version with `--force`.
+- The updater checks for `git` and `npm` up front, builds the release before stopping the server and waits for idle workers. It runs the new release under its bundled Node, handing the swap to a detached process on Windows when needed. A running Pi passes through `start` and `doctor` after the swap. If the switch fails, the updater uses atomic directory swaps to roll back both the runtime and managed plugins.
+- Updates preserve local custom plugins, `config/` and Roam data. A custom plugin that shares a directory or manifest name with an incoming managed plugin blocks the update. Standalone installs also reject paths that overlap the managed root or Roam data directory.
+- **[Updates](plugins/pui-updates/README.md).** Pi Owners can check for a release and choose **Update now** under **Global → Settings → This Pi**. The update runs in a detached process. The new `pui-updates` plugin (`pui.updates`, restricted by `admitOwner`) brings the managed plugin count from 12 to 13. All nine interface languages are supported.
+- **[Automatic updates](README.md#automatic-updates)** are off by default. Pi Owners can schedule checks in the running server on Windows, macOS or a Linux VPS without systemd or cron. For an OS schedule, use `npm run autoupdate:enable` and `npm run autoupdate:disable`. Linux uses a systemd user timer with automatic crontab fallback, macOS a LaunchAgent and Windows a Scheduled Task. PUI Roam verifies canonical SHA-256 ownership markers and reports schedule status in `doctor`.
+
 ## v1.0.3
 
 - **[Russian interface](README.md#choose-your-language).** Select **русский** in your language preferences or let Roam follow your browser. The Russian catalogs are adapted from [d0nperinion’s translation](plugins/pui-translations/UPSTREAM.md).

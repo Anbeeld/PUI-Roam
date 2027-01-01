@@ -35,6 +35,7 @@ All plugins under `plugins/` are mirrored into `<managed-root>/plugins/` and ver
 | Web research & browser automation | `pui-research` (`pui.research`) | `config/web-search.json` | [pui-research README](../plugins/pui-research/README.md) |
 | Automatic titles & compaction recall | `pui-session` (`pui.session`) | `config/session-titles.json` | [pui-session README](../plugins/pui-session/README.md) |
 | Russian catalogs & translated plugin descriptions | `pui-translations` (`pui.translations`) | None | [pui-translations README](../plugins/pui-translations/README.md), [interface translations](patches.md#interface-translations) |
+| Pi Owner updates & automatic checks | `pui-updates` (`pui.updates`) | Schedule stored in plugin database | [pui-updates README](../plugins/pui-updates/README.md) |
 | Usage, plan limits & Codex Fast | `pui-usage` (`local.usage`) | `PUI_ROAM_CODEX_FAST=1` | [pui-usage README](../plugins/pui-usage/README.md), [usage-footer-patch.md](usage-footer-patch.md), [usage-provider-patch.md](usage-provider-patch.md) |
 | Structured questions & Add to chat | `jalco-ask` (`jalco.ask`) | None | [jalco-ask README](../plugins/jalco-ask/README.md), [UPSTREAM.md](../plugins/jalco-ask/UPSTREAM.md) |
 | Owner-assisted account recovery | `pi-roam-user-recovery` (`pi-roam-user-recovery`) | None | [pi-roam-user-recovery README](../plugins/pi-roam-user-recovery/README.md), [UPSTREAM.md](../plugins/pi-roam-user-recovery/UPSTREAM.md) |
@@ -63,10 +64,11 @@ PUI-Roam/
 |   |-- pui-research/             lazy pi-web-access and Playwright MCP servers
 |   |-- pui-session/              first-prompt auto-titles and session_recall
 |   |-- pui-translations/         Russian catalogs and localized managed plugin titles and descriptions
+|   |-- pui-updates/              Pi Owner update checks, detached updates and in-server schedule
 |   `-- pui-usage/                plan limits, Usage page, footer widget, Codex Fast mode
 |-- scripts/
 |   |-- roam.js                   main CLI entry point for setup, launch, doctor, and maintenance
-|   |-- lifecycle.js              locking, SHA-256 receipts, staged publish, auto-update, rollback
+|   |-- lifecycle.js              locking, SHA-256 receipts, staged publish, idle-wait update, rollback
 |   |-- archive.js                archived release membership verification
 |   |-- target.js                 named Pi (--pi / PUI_ROAM_PI) and PUI_ROAM_DIR target resolver
 |   |-- config-schemas.js         validators for optional <managed-root>/config/*.json files
@@ -110,6 +112,8 @@ PUI-Roam/
 |   |-- goal-strip.js             optional goal strip above the session message field
 |   |-- usage-footer.js           session footer cost/limits hook overlay
 |   |-- usage-provider.js         OpenCode Go file-configured account helper overlay
+|   |-- self-update.js            release discovery, staged builds, runtime swaps and recovery
+|   |-- autoupdate.js             OS update schedules and SHA-256 ownership checks
 |   |-- standalone.js             self-contained runtime copy and launcher shim helper
 |   `-- autostart.js              OS login autostart registration with SHA-256 integrity markers
 |-- tests/                        lifecycle, patch, icon, standalone, autostart, and integration tests

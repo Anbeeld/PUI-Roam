@@ -4,6 +4,7 @@ export const pluginTexts = [
   {
     locale: "de",
     plugins: {
+      "pui.updates": { title: "PUI Roam-Updates", description: "Pi-Inhaber können nach Updates für PUI Roam suchen, sie installieren oder automatische Updates aktivieren." },
       "jalco.ask": { title: "Rückfragen", description: "Agenten warten auf deine Antworten in einem Formular, als Ja oder Nein, Auswahl oder Freitext. Mit Cmd+L zitierst du markierten Text im Chat." },
       "pi-roam-user-recovery": { title: "Kontowiederherstellung", description: "Eigentümer können einmalige Anmeldelinks für bestehende Konten ohne Eigentümerrechte erstellen." },
       "pui.agents": { title: "Delegation", description: "Steuert Rollen, Aufgabenzuweisung und Hintergrundausführung von Roam-Unteragenten." },
@@ -21,6 +22,7 @@ export const pluginTexts = [
   {
     locale: "es",
     plugins: {
+      "pui.updates": { title: "Actualizaciones de PUI Roam", description: "Los propietarios de Pi pueden buscar e instalar actualizaciones de PUI Roam o activar las actualizaciones automáticas." },
       "jalco.ask": { title: "Preguntas", description: "Los agentes esperan tus respuestas en un formulario, con un sí o un no, una opción de una lista o texto libre. Cita texto seleccionado en el chat con Cmd+L." },
       "pi-roam-user-recovery": { title: "Recuperación de cuentas", description: "Los propietarios pueden generar enlaces de inicio de sesión de un solo uso para cuentas existentes sin privilegios de propietario." },
       "pui.agents": { title: "Delegación", description: "Controla los permisos por rol, la asignación de tareas y la ejecución en segundo plano de los subagentes de Roam." },
@@ -38,6 +40,7 @@ export const pluginTexts = [
   {
     locale: "fr",
     plugins: {
+      "pui.updates": { title: "Mises à jour de PUI Roam", description: "Les propriétaires de Pi peuvent rechercher et installer les mises à jour de PUI Roam ou activer les mises à jour automatiques." },
       "jalco.ask": { title: "Questions", description: "Les agents attendent vos réponses dans un formulaire, sous forme de oui ou non, de choix dans une liste ou de texte libre. Citez une sélection dans la discussion avec Cmd+L." },
       "pi-roam-user-recovery": { title: "Récupération de compte", description: "Les propriétaires peuvent créer des liens de connexion à usage unique pour les comptes existants sans droits de propriétaire." },
       "pui.agents": { title: "Délégation", description: "Gère les droits par rôle, l’affectation des tâches et l’exécution en arrière-plan des sous-agents de Roam." },
@@ -55,6 +58,7 @@ export const pluginTexts = [
   {
     locale: "ru",
     plugins: {
+      "pui.updates": { title: "Обновления PUI Roam", description: "Владельцы Pi могут проверять и устанавливать обновления PUI Roam или включить автоматическое обновление." },
       "jalco.ask": { title: "Вопросы", description: "Агенты могут остановиться и задать вам вопросы. Ответьте в форме, выберите «да» или «нет», вариант из списка или введите текст. Чтобы процитировать выделенный фрагмент в чате, нажмите Cmd+L." },
       "pi-roam-user-recovery": { title: "Восстановление доступа", description: "Владельцы могут выдавать одноразовые ссылки для входа пользователям с существующей учётной записью без прав владельца." },
       "pui.agents": { title: "Делегирование", description: "Управление правами субагентов Roam по ролям, распределением задач и допуском к фоновой работе." },
@@ -72,6 +76,7 @@ export const pluginTexts = [
   {
     locale: "ja",
     plugins: {
+      "pui.updates": { title: "PUI Roam の更新", description: "Pi の所有者は PUI Roam の更新を確認してインストールするか、自動更新を有効にできます。" },
       "jalco.ask": { title: "質問", description: "エージェントが作業を一時停止して質問します。複数の質問をまとめたフォーム、はい・いいえ、選択肢、自由記述で回答できます。Cmd+L で選択した文章をチャットに引用できます。" },
       "pi-roam-user-recovery": { title: "アカウントの復旧", description: "オーナーは、オーナー権限のない既存ユーザーに一度だけ使えるサインインリンクを発行できます。" },
       "pui.agents": { title: "委任", description: "Roam のサブエージェントのロール別の権限、タスクの振り分け、バックグラウンド実行の許可を管理します。" },
@@ -89,6 +94,7 @@ export const pluginTexts = [
   {
     locale: "ko",
     plugins: {
+      "pui.updates": { title: "PUI Roam 업데이트", description: "Pi 소유자는 PUI Roam 업데이트를 확인하고 설치하거나 자동 업데이트를 켤 수 있습니다." },
       "jalco.ask": { title: "질문", description: "에이전트가 작업을 멈추고 질문합니다. 여러 질문이 담긴 양식, 예·아니요, 목록 선택 또는 직접 입력으로 답할 수 있습니다. Cmd+L로 선택한 대화 내용을 채팅에 인용하세요." },
       "pi-roam-user-recovery": { title: "계정 복구", description: "소유자는 소유자 권한이 없는 기존 사용자에게 일회용 로그인 링크를 발급할 수 있습니다." },
       "pui.agents": { title: "위임", description: "Roam 하위 에이전트의 역할별 권한, 작업 배정 및 백그라운드 실행 허용 여부를 관리합니다." },
@@ -106,6 +112,7 @@ export const pluginTexts = [
   {
     locale: "zh-Hans",
     plugins: {
+      "pui.updates": { title: "PUI Roam 更新", description: "Pi 所有者可以检查并安装 PUI Roam 更新，也可以启用自动更新。" },
       "jalco.ask": { title: "提问", description: "智能体会暂停工作并向你提问。你可以在表单中回答多个问题、选择是或否、从列表中选择或直接输入答案。按 Cmd+L 可将选中的对话内容引用到聊天中。" },
       "pi-roam-user-recovery": { title: "账号恢复", description: "所有者可以为没有所有者权限的现有用户生成一次性登录链接。" },
       "pui.agents": { title: "任务委派", description: "管理 Roam 子智能体的角色权限、任务分配和后台运行许可。" },
@@ -123,6 +130,7 @@ export const pluginTexts = [
   {
     locale: "zh-Hant",
     plugins: {
+      "pui.updates": { title: "PUI Roam 更新", description: "Pi 擁有者可以檢查並安裝 PUI Roam 更新，也可以啟用自動更新。" },
       "jalco.ask": { title: "提問", description: "代理程式會暫停工作並向你提問。你可以在表單中回答多個問題、選擇是或否、從清單中選取或自行輸入答案。按 Cmd+L 即可在聊天中引用選取的對話內容。" },
       "pi-roam-user-recovery": { title: "帳號復原", description: "擁有者可為沒有擁有者權限的現有使用者建立一次性登入連結。" },
       "pui.agents": { title: "工作委派", description: "管理 Roam 子代理程式的角色權限、工作分配和背景執行許可。" },

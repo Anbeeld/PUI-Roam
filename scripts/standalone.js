@@ -1,4 +1,4 @@
-import { chmodSync, cpSync, lstatSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, renameSync, rmSync, writeFileSync } from 'node:fs';
+import { chmodSync, cpSync, lstatSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, realpathSync, renameSync, rmSync, writeFileSync } from 'node:fs';
 import { homedir } from 'node:os';
 import { dirname, isAbsolute, join, relative, resolve, sep } from 'node:path';
 
@@ -37,13 +37,20 @@ export function isOwnedStandaloneDir(targetDir) {
   }
 }
 
-function assertNonOverlapping(sourceRoot, targetDir) {
-  const src = resolve(sourceRoot);
-  const dst = resolve(targetDir);
+function canonical(path) {
+  let parent = resolve(path);
+  while (!stat(parent) && dirname(parent) !== parent) parent = dirname(parent);
+  return resolve(realpathSync(parent), relative(parent, resolve(path)));
+}
+
+export function assertNonOverlapping(sourceRoot, targetDir) {
+  const src = canonical(sourceRoot);
+  const dst = canonical(targetDir);
   const relToSrc = relative(src, dst);
   const relToDst = relative(dst, src);
-  const dstInsideSrc = relToSrc === '' || (!relToSrc.startsWith('..') && !isAbsolute(relToSrc));
-  const srcInsideDst = relToDst === '' || (!relToDst.startsWith('..') && !isAbsolute(relToDst));
+  const inside = path => path !== '..' && !path.startsWith('..' + sep) && !isAbsolute(path);
+  const dstInsideSrc = inside(relToSrc);
+  const srcInsideDst = inside(relToDst);
   if (dstInsideSrc || srcInsideDst) {
     throw Error(`Standalone target directory must not overlap source directory: ${dst}`);
   }
@@ -150,6 +157,10 @@ export function installStandalone(sourceRoot, targetDir, options = {}) {
   const dstDir = resolve(targetDir);
   const shimDir = resolve(options.shimDir ?? dstDir);
   assertNonOverlapping(srcRoot, dstDir);
+  for (const path of [options.managedRoot, options.dataDir]) {
+    if (path) assertNonOverlapping(path, dstDir);
+  }
+  if (options.repoUrl !== undefined) validateRepo(options.repoUrl);
 
   if (!stat(srcRoot)?.isDirectory()) throw Error('Missing source directory: ' + srcRoot);
   const pkgPath = join(srcRoot, 'package.json');
@@ -198,6 +209,7 @@ export function installStandalone(sourceRoot, targetDir, options = {}) {
 
     const marker = {
       owner: STANDALONE_OWNER,
+      repoUrl: options.repoUrl,
       schemaVersion: 1,
       version: String(pkg.version ?? '0.0.0'),
       nodeVersion: String(options.nodeVersion ?? pkg.dependencies?.node ?? process.versions.node),
@@ -272,4 +284,15 @@ export function uninstallStandalone(targetDir) {
   }
   rmSync(dstDir, { recursive: true, force: true });
   return { removed: true, targetDir: dstDir };
+}
+
+export function validateRepo(repo) {
+  if (typeof repo !== 'string' || !repo || repo.startsWith('-') || repo.trim() !== repo ||
+      /[\x00-\x1f\x7f]/.test(repo) || repo.includes('::') || /\/(?:_pi-roam|_p4)\/sign-in\/owner\//i.test(repo) ||
+      !(isAbsolute(repo) || /^git@[\w.-]+:[\w./-]+$/.test(repo) ||
+        /^(?:https?|ssh|git):\/\/(?:git@)?[a-z0-9.-]+(?::\d+)?\/[^?#\s]+$/i.test(repo) ||
+        /^file:\/\/\/[^?#]+$/.test(repo))) {
+    throw Error('Invalid repository URL. Use a credential-free Git URL or absolute path.');
+  }
+  return repo;
 }

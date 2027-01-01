@@ -1,0 +1,9 @@
+{
+  "$schema": "https://pi.dev/schemas/pi-roam-plugin.schema.json",
+  "name": "pui.updates",
+  "version": "1.0.0",
+  "title": "PUI Roam updates",
+  "description": "Pi owners can check for and install PUI Roam updates or enable automatic updates.",
+  "icon": "update",
+  "requires": ["pi.things", "pi.chrome"]
+}
