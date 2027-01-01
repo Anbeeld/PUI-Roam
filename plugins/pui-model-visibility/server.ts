@@ -4,6 +4,7 @@ import {
 import { ModelProvider } from "@earendil-works/pi-roam/v1/providers";
 import { admitOwner, callerKey, OwnerAccess, ThingInterfaces, ThingKinds, Things } from "@earendil-works/pi-roam/v1/server";
 import { ModelVisibility, ModelVisibilityAdmin } from "./contract.ts";
+import { messages } from "./messages.ts";
 import { visibilityPlugin } from "./plugin.ts";
 
 // Each provider kind is stable across renames and sign-ins. Store only explicit exclusions.
@@ -55,7 +56,7 @@ export default defineFacet((host) => {
       hidden: self.derive([current], ([{ rows }]) => rows[0] ?? []),
     };
   }, {
-    admit: (_params, principal) => constant(principal.kind === "person" ? allow({}) : deny("Sign in to read visibility")),
+    admit: (_params, principal) => constant(principal.kind === "person" ? allow({}) : deny(messages("signIn"), messages.message("signIn"))),
   });
 
   host.serve(ModelVisibilityAdmin, (_params, _principal, _admitted, self) => {
@@ -69,7 +70,7 @@ export default defineFacet((host) => {
         const owner = kind === null ? undefined : kinds.value.get(kind);
         if (kind === null || owner === undefined ||
             selectBinding(ModelProvider.identity, kind, owner, interfaces.value.get(ModelProvider.name)).kind === "refused") {
-          throw new PluginError(visibilityPlugin.id("unavailable"), "Model provider unavailable");
+          throw new PluginError(visibilityPlugin.id("unavailable"), messages("unavailable"), { message: messages.message("unavailable") });
         }
         return store.setVisible({ kind, model, visible }, ctx);
       },

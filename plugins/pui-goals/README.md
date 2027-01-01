@@ -1,5 +1,7 @@
 # Goals
 
+The goal strip and command hints follow your Roam language. Slash commands keep the same spelling in every language.
+
 Type `/` at the start of a message to browse commands in a new or existing session.
 Filter by a verb such as `/resume` and select a suggestion to insert the full
 command. Send it separately. An exception confirmation must be typed manually.

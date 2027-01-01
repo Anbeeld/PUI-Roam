@@ -9,6 +9,7 @@ import { applyBranding, applyRules, restoreBranding, verifyBranding } from '../s
 import { approvalTargets } from '../scripts/approval-routing.js';
 import { grantTargets } from '../scripts/role-grants.js';
 import { roleRequestTargets } from '../scripts/role-requests.js';
+import { translationTargets } from '../scripts/ui-translations.js';
 import { roleUiTargets } from '../scripts/role-ui.js';
 import { projectPolicyTargets } from '../scripts/project-policy.js';
 import { projectIdentityTargets } from '../scripts/project-identity.js';
@@ -56,7 +57,7 @@ const CATALOGS = [
 const ROLE_FILES = new Set([...approvalTargets, ...grantTargets, ...roleRequestTargets, ...roleUiTargets].map(target => target.rel));
 const PROJECT_FILES = [...projectPolicyTargets, ...projectIdentityTargets, ...projectWebTargets].map(target => target.rel);
 const APP_FILES = [
-  ...appRoleManagementTargets, ...appRegistryTargets, ...appRoleTargets, ...appGateTargets, ...appRoleUiTargets,
+  ...translationTargets, ...appRoleManagementTargets, ...appRegistryTargets, ...appRoleTargets, ...appGateTargets, ...appRoleUiTargets,
   ...providerAppTargets, ...providerAppUiTargets, ...appMessagesTargets,
   ...appNavigationSettingsTargets, ...appNavigationTargets,
   ...appBoundaryTargets, ...elevationFallbackTargets, ...grantRevokeTargets, ...appBoundaryUiTargets,

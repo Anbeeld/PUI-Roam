@@ -6,7 +6,7 @@ import { ConversationChoice } from "@earendil-works/pi-roam/v1/sessions";
 import { componentOf, ErrorLine, plugin, RefreshIcon, useAction, useHeld, useMessages } from "@earendil-works/pi-roam/v1/web";
 import { type ReactNode, useEffect } from "react";
 import { POLL_MS } from "./contract.ts";
-import { footerPlan, shortLimit } from "./footer.ts";
+import { footerPlan } from "./footer.ts";
 import { messages } from "./messages.ts";
 import { PlanCard } from "./plan-card.tsx";
 import styles from "./usage.module.css";
@@ -63,7 +63,7 @@ function PlanCost({ session, conversation, render }: Props) {
 				{windows.map((window, index) => (
 					<span key={window.id}>
 						{index ? " · " : ""}
-						<span className={styles[semanticOf(window)]}>{shortLimit(window)} {t("percent", window.usedPercent)}</span>
+						<span className={styles[semanticOf(window)]}>{t("shortLimit", window)} {t("percent", window.usedPercent)}</span>
 					</span>
 				))}
 			</span>

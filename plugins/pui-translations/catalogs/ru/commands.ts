@@ -1,0 +1,97 @@
+import { formatNumber, formatTime, type MessagesOf, type Translation } from "@earendil-works/pi-roam/v1";
+import type { messages } from "@earendil-works/pi-roam/v1/commands";
+import { plural } from "./plural.ts";
+
+const RESULT_FORMATS = {
+	time: { hour: "2-digit", minute: "2-digit", hourCycle: "h23" },
+	date: { month: "short", day: "numeric" },
+	year: { month: "short", day: "numeric", year: "numeric" },
+} as const;
+
+const LIST = new Intl.ListFormat("ru", { type: "conjunction" });
+
+export const catalog = {
+	namespace: "pi.commands",
+	locale: "ru",
+	messages: {
+		open: "Меню команд",
+		logKeys: "Записывать нажатия клавиш в журнал",
+		search: "Поиск команд и мест",
+		searchPi: "Поиск в Pi",
+		searchShort: "Поиск в Pi…",
+		searchRoot: "Поиск команд, сессий и документов…",
+		placeholder: "Поиск…",
+		close: "Закрыть",
+		commands: "Команды",
+		resultTime: (at: number, format: keyof typeof RESULT_FORMATS) => formatTime(at, RESULT_FORMATS[format]),
+		nothingFound: "Ничего не найдено",
+		searching: "Поиск…",
+		more: (title: string) => `Другие действия с командой «${title}»`,
+		changeKeys: "Изменить сочетания клавиш…",
+		removeChip: (label: string) => `Назад из «${label}»`,
+		failed: (title: string, why: string) => `Не удалось выполнить команду «${title}»: ${why}`,
+		editorTitle: "Сочетания клавиш",
+		editorSummary: (count: number) =>
+			`Вы изменили ${formatNumber(count)} ${plural(count, "команду", "команды", "команд")}`,
+		editorSkipped: (count: number) =>
+			`Пропущено ${formatNumber(count)} ${plural(count, "изменение", "изменения", "изменений")}`,
+		editorSearch: "Поиск команд",
+		editorByKeys: "Искать по нажатию клавиш",
+		editorPressKeys: "Нажмите клавиши…",
+		editorNoKey: "Не назначено",
+		editorFromPi: "Из настроек этого Pi",
+		editorFromPolicy: "Из политики устройства",
+		editorYours: "Ваши",
+		editorRemoveKey: (key: string) => `Удалить ${key}`,
+		editorAlso: (titles: readonly string[]) => `Также назначено: ${LIST.format(titles)}`,
+		editorRemoved: (key: string) => `Удалено: ${key}`,
+		editorRestore: "Восстановить",
+		editorRestoreKey: (key: string) => `Восстановить ${key}`,
+		editorReset: "Сбросить",
+		editorResetCommand: (command: string) => `Сбросить сочетания клавиш для команды «${command}»`,
+		editorAdd: "Добавить сочетание клавиш",
+		editorNewKey: "Новое сочетание клавиш",
+		editorRecordHint: "Нажмите клавиши или введите их названия (escape, mod+k s). Для отмены нажмите Escape.",
+		editorNotAKey: (reason: string) => `Неверное сочетание клавиш: ${reason}`,
+		editorAddShort: "Добавить",
+		editorCancel: "Отмена",
+		editorSave: "Сохранить",
+		editorPiProblem: (reason: string) => `Здесь не используется файл keybindings.json этого Pi: ${reason}`,
+		editorPolicyProblem: (reason: string) =>
+			`Здесь не используется файл keybindings.json из политики устройства: ${reason}`,
+		editorYourProblem: (reason: string) => `Ваше изменение пропущено: ${reason}`,
+		editorFileHeld: (path: string, problems: string) =>
+			`Не удалось прочитать ${path}: ${problems}. Действуют последние рабочие сочетания клавиш.`,
+		editorFileUnread: (path: string, problems: string) => `Не удалось прочитать ${path}: ${problems}.`,
+		editorFileKept: (path: string) =>
+			`В файле ${path} есть недопустимое изменение. Действуют последние рабочие сочетания клавиш.`,
+		editorPiSkipped: (path: string, command: string, reason: string) =>
+			`В файле ${path} пропущена команда «${command}»: ${reason}`,
+		editorUnknown: "Ни один плагин не объявляет эту команду",
+		editorUnknownGroup: "Не объявлены ни одним плагином",
+		editorOnly: (title: string) => `Показана команда «${title}»`,
+		editorShowAll: "Показать все команды",
+		editorNoMatch: "Подходящих команд нет.",
+		editorTools: "Импорт, экспорт и редактирование в формате JSON",
+		editorEditJson: "Редактировать как JSON",
+		editorExport: "Экспортировать",
+		editorImport: "Импортировать",
+		editorCopy: "Скопировать как JSON",
+		editorUnreadable: (reason: string) => `Это не список сочетаний клавиш: ${reason}`,
+		editorImportTitle: "Импорт сочетаний клавиш",
+		editorImportNothing: "Ничего не изменится.",
+		editorReplace: "Заменить",
+		editorBackToDefaults: "вернуть настройки по умолчанию",
+		editorAdds: (keys: string) => `добавить ${keys}`,
+		editorRemoves: (keys: string) => `удалить ${keys}`,
+		editorWithArgs: (value: string) => `→ ${value}`,
+		editorArgs: "Значение",
+		editorArgsNone: "Нет: команда запросит значение",
+		editorArgsJson: "Значение в формате JSON, которое передаётся команде при нажатии клавиш",
+		editorArgsJsonOptional: "Значение в формате JSON для команды. Оставьте поле пустым, чтобы не передавать значение",
+		editorArgsNeeded: "Этой команде нужно значение",
+		editorArgsRefused: (reason: string) => `Команда не принимает это значение: ${reason}`,
+		editorShowAllKeys: (count: number) => `Показать все сочетания (${formatNumber(count)})`,
+		editorShowFewerKeys: "Показать меньше сочетаний",
+	} satisfies Partial<MessagesOf<typeof messages>>,
+} satisfies Translation;

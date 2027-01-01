@@ -1,0 +1,186 @@
+import { formatNumber, formatTime, type MessagesOf, type Translation } from "@earendil-works/pi-roam/v1";
+import type { messages } from "@earendil-works/pi-roam/v1/radius";
+
+const MOMENT: Intl.DateTimeFormatOptions = { dateStyle: "medium", timeStyle: "short" };
+const SIGNED_OUT =
+	"Этот Pi не подключён к аккаунту Radius. Владелец может войти в аккаунт в разделе «Global → Подключение к Radius».";
+
+export const catalog = {
+	namespace: "pi.radius",
+	locale: "ru",
+	messages: {
+		plugin: "Radius",
+		connectionTitle: "Подключение",
+		radiusMachine: "Компьютер Radius",
+		tickManage: "Управлять",
+		tickEdit: "Изменить",
+		signedOutHint:
+			"Войдите в Radius на этом Pi, чтобы бесплатно подключать компьютеры и пользоваться удалённым доступом. Также можно включить платные модели и инструменты.",
+		signIn: "Войти в Radius",
+		signingIn: "Вход в Radius…",
+		signedInAs: "Вы вошли как",
+		lastSignedInAs: "В прошлый раз вы вошли как",
+		sessionEnded: "Сеанс завершён. Войдите в Radius снова.",
+		otherAccount: "Аккаунт Radius изменился. Войдите снова.",
+		apiKey: "Войдите через браузер или по коду. Ключ API здесь использовать нельзя.",
+		signInEnded: "Этот запрос на вход уже использован или срок его действия истёк. Войдите снова.",
+		otherGateway: "Для этого Pi изменился сервер Radius. Войдите снова.",
+		signOut: "Выйти из Radius",
+		signOutTitle: "Выйти из Radius на этом Pi?",
+		signOutHint:
+			"До следующего входа модели, инструменты, компьютеры и удалённый доступ через Radius будут недоступны. Провайдеры моделей с отдельным входом продолжат работать.",
+		signOutConfirm: "Выйти",
+		turnOnRemote: "Включить удалённый доступ",
+		remoteDeviceOpen: "На другом устройстве откройте этот Pi в Radius и войдите через Radius.",
+		remoteAddressLabel: "Этот Pi в Radius",
+		remoteAddressQr: "QR-код со ссылкой на этот Pi в Radius",
+		profileLabel: "Radius",
+		profileLinked: "Подключён",
+		profileAccount: "Настройки аккаунта",
+		openSettings: "Открыть «Global → Подключение к Radius»",
+		cancel: "Отменить",
+		userIn: (user: string, organization: string) => `${user} (${organization})`,
+		details: "Подробности",
+		copied: "Скопировано",
+		copy: "Копировать",
+		copyCommand: "Копировать команду",
+		ownerOnly: "Только владелец этого Pi может подключить его к аккаунту Radius.",
+		ownerOnlyMachines:
+			"Только владелец этого Pi может добавлять компьютеры в Radius и выбирать, какие из них показывать в Pi.",
+		notSignedIn: SIGNED_OUT,
+		accountFailed:
+			"Аккаунт Radius не предоставил этому Pi доступ. Войдите снова в разделе «Global → Подключение к Radius».",
+		unreachable: "С этого компьютера не удаётся подключиться к Radius. Проверьте сеть.",
+		radiusFailed: "Сейчас Radius не может выполнить запрос. Ответ сервера приведён в подробностях.",
+		machines: "Ваши компьютеры в Radius",
+		syncSwitch: "Показывать мои компьютеры из Radius в Pi",
+		syncHint:
+			"Компьютеры автоматически появляются в Pi и исчезают при удалении из Radius. Если удалить компьютер в Pi, он не появится, пока вы не добавите его здесь снова.",
+		modelsAndTools: "Модели и инструменты",
+		modelsSwitch: "Добавить модели Radius в Pi",
+		modelsHint: "Добавляет провайдера моделей, который использует аккаунт Radius этого Pi.",
+		ownerOnlyModels: "Только владелец этого Pi может включать и выключать модели Radius.",
+		modelsTitle: "Модели",
+		modelsSignedIn: "Вход выполнен через «Global → Подключение к Radius»",
+		modelsSignedOut: "Войдите в аккаунт в разделе «Global → Подключение к Radius»",
+		modelsSignIn:
+			"Модели Radius используют аккаунт этого Pi. Войдите в него в разделе «Global → Подключение к Radius».",
+		modelsOff: "Для этого Pi модели Radius выключены.",
+		accountPolicyApplying: "Применяется политика устройства для аккаунта Radius этого Pi. Попробуйте чуть позже.",
+		modelsUnlisted: "Сейчас не удаётся получить список моделей Radius.",
+		toolsSwitch: "Добавить инструменты Radius в Pi",
+		toolsHint:
+			"Добавляет сервер MCP с именем radius, чтобы агенты могли использовать инструменты Radius через этот аккаунт.",
+		integrationHint:
+			"Если выключить переключатель, соответствующий провайдер или сервер будет удалён. Если удалить провайдер или сервер, переключатель выключится.",
+		ownerOnlyTools: "Только владелец этого Pi может включать и выключать инструменты Radius.",
+		mcpSource: "аккаунт Radius этого Pi",
+		mcpSignedOut: SIGNED_OUT,
+		noMachines: "В Radius пока нет компьютеров.",
+		listing: "Получение списка компьютеров из Radius…",
+		online: "В сети",
+		offline: "Не в сети",
+		unknown: "Неизвестно",
+		lastSeen: (at: string) => `Последний раз в сети: ${formatTime(at, MOMENT)}`,
+		inPi: "В Pi",
+		deletedByHand: "Удалён в Pi",
+		notInPi: "Пока нет в Pi",
+		addBack: "Вернуть в Pi",
+		addToPi: "Добавить в Pi",
+		addMachine: "Добавить компьютер",
+		addHint:
+			"Выполните одну из этих команд на компьютере, который хотите добавить. Команда установит агент Radius (pi-env), и он подключит компьютер к Radius. Компьютер появится в этом списке, а если переключатель включён — и в Pi.",
+		asking: "Запрос кода у Radius…",
+		expires: (at: string) => `Код одноразовый и действует до ${formatTime(at, MOMENT)}.`,
+		shell: "macOS и Linux",
+		powershell: "Windows (PowerShell, экспериментальная поддержка)",
+		newCode: "Новый код",
+		machine: "Компьютер",
+		machineId: "ID в Radius",
+		copyMachineId: "Копировать ID в Radius",
+		removeNamed: (name: string) => `Удалить «${name}» из Radius?`,
+		atRadius: "В Radius",
+		gone: "Больше не числится в Radius",
+		ready: "Готов",
+		unavailable: "Недоступен",
+		remove: "Удалить из Radius",
+		removeTitle: "Удалить этот компьютер из Radius?",
+		removeHint:
+			"Radius удалит компьютер из списка и отключит его агент. Пока вы не добавите компьютер снова, к нему нельзя будет подключиться ни из одного Pi. Если включена синхронизация компьютеров, Pi удалит его и здесь.",
+		removeConfirm: "Удалить",
+		removed: "Компьютер удалён из Radius.",
+		notListed: "Этого компьютера больше нет в вашем списке в Radius.",
+		isThisDevice: "Это текущий компьютер. В Pi он отображается как «Это устройство».",
+		thisDevice: "Это устройство",
+		deviceSwitch: "Добавить это устройство в Radius",
+		deviceHint:
+			"На устройство установится агент Radius (pi-env). Оно появится в списке ваших компьютеров в Radius и станет доступно из других ваших Pi. Если выключить эту настройку, устройство будет удалено из Radius.",
+		deviceSignedOut:
+			"Чтобы добавить это устройство в Radius, войдите в аккаунт на этом Pi в разделе «Global → Подключение к Radius».",
+		deviceStopped: "Не запущен",
+		deviceByHand: "Установлен вручную",
+		deviceVersion: (version: string) => `pi-env ${version}`,
+		deviceOther: (gateway: string) =>
+			`Агент Radius на этом устройстве подключён к другому аккаунту или серверу Radius (${gateway}). Замените агент, чтобы использовать аккаунт этого Pi.`,
+		deviceOtherNamed: (name: string, gateway: string) =>
+			`Агент Radius на этом устройстве подключён под именем «${name}» к другому аккаунту или серверу Radius (${gateway}). Замените агент, чтобы использовать аккаунт этого Pi.`,
+		deviceReplace: "Заменить агент и использовать аккаунт этого Pi",
+		deviceReplaceTitle: "Заменить агент Radius на этом устройстве?",
+		deviceReplaceHint:
+			"Pi удалит агент, подключённый к другому аккаунту, по возможности и из Radius, а затем добавит устройство в аккаунт этого Pi. Работа сессий других Pi на этом устройстве остановится.",
+		deviceReplaceConfirm: "Заменить",
+		deviceRemoveTitle: "Удалить это устройство из Radius?",
+		deviceRemoveHint:
+			"Агент Radius на этом устройстве установлен вручную. Pi удалит устройство из Radius и удалит агент с устройства. Работа сессий других Pi на этом устройстве остановится.",
+		deviceRemoveConfirm: "Удалить",
+		deviceRevoked:
+			"Устройство удалено из Radius. Его агент был установлен вручную и остался без изменений. Включите эту настройку, чтобы добавить устройство снова, или удалите агент.",
+		deviceUninstall: "Удалить агент с этого устройства",
+		deviceFailed:
+			"Не удалось воспользоваться агентом Radius (pi-env) на этом устройстве. Причина указана в подробностях.",
+		deviceChanged: "За это время агент Radius на устройстве изменился. Проверьте его состояние и повторите попытку.",
+		ownerOnlyDevice: "Только владелец этого Pi может добавлять это устройство в Radius и удалять его оттуда.",
+		signedInAgain: "За это время на этом Pi снова вошли в Radius. Повторите попытку.",
+		notAgent: "К компьютеру может подключиться только агент сессии, работающий на этом компьютере.",
+		staleTarget: "Это подключение к компьютеру больше не действует. Запросите компьютер заново.",
+		machineOffline:
+			"Компьютер не подключён к Radius. Возможно, он выключен, находится в спящем режиме или на нём не запущен агент pi-env. Включите компьютер и запустите агент, затем повторите попытку.",
+		machineRemoved: "Компьютер удалён из Radius. Зарегистрируйте его заново или удалите в Pi.",
+		connectFailed: "Не удалось подключиться к компьютеру через Radius. Причина указана в подробностях.",
+		remote: "Удалённый доступ",
+		remoteSwitch: "Удалённый доступ",
+		remoteHint:
+			"Открывайте этот Pi через Radius в любом браузере. Пользователи, которым вы предоставите доступ, тоже смогут подключиться.",
+		statusLabel: "Состояние",
+		remoteOff: "Выключен",
+		remoteConnecting: "Подключение…",
+		remoteOnline: "В сети",
+		remoteOffline: "Не в сети, повторное подключение",
+		remoteOpen: "Открыть в Radius",
+		ownerOnlyRemote: "Только владелец этого Pi может включать и выключать удалённый доступ.",
+		remoteName: "Имя",
+		remoteNameHint: "Имя этого Pi в Radius. Оставьте поле пустым, чтобы использовать имя устройства.",
+		remoteNameSave: "Сохранить",
+		remoteNameLimit: (limit: number) => `Максимальное число символов в имени: ${formatNumber(limit)}.`,
+		ownerOnlyName: "Только владелец этого Pi может изменить его имя в Radius.",
+		remoteFailed: "Radius отклонил подключение этого Pi. Ответ сервера приведён в подробностях.",
+		remoteNotEnabled:
+			"В Radius ещё не включён удалённый доступ для этого аккаунта. Обратитесь к администратору Radius. Тем временем Pi продолжит попытки подключения.",
+		remoteTaken: "К Radius уже подключена другая копия этого Pi. Этот Pi подключится, когда она отключится.",
+		remoteRateLimited: "Этот Pi слишком часто обращался к Radius. Следующая попытка — через минуту.",
+		remoteLost: "Этот Pi потерял связь с Radius и пытается подключиться снова.",
+		remoteSignIn: "Radius",
+		forwardsSignedOut:
+			"Проброс портов недоступен: этот Pi не подключён к аккаунту Radius. Владелец может войти в аккаунт в разделе «Global → Подключение к Radius».",
+		forwardsRemoteOff:
+			"Проброс портов этого устройства недоступен: удалённый доступ выключен. Владелец может включить его в разделе «Global → Подключение к Radius».",
+		noForward: "Проброс этого порта больше не действует.",
+		tooManyForwards: (count: number) =>
+			`На этом устройстве уже проброшено портов: ${formatNumber(count)}. Сначала закройте один из них.`,
+		ownPort: (port: number) => `Порт ${port} использует сам Pi. Проброс этого порта запрещён.`,
+		forwardsFailed:
+			"Не удалось получить доступ к настройкам проброса портов на компьютере. Причина указана в подробностях.",
+		machineNoForwards:
+			"Версия агента Radius (pi-env) на этом компьютере слишком старая для проброса портов. Обновите агент на компьютере.",
+	} satisfies Partial<MessagesOf<typeof messages>>,
+} satisfies Translation;

@@ -4,6 +4,7 @@ import { approvalMainRules, approvalTargets } from './approval-routing.js';
 import { visibilityTargets } from './model-visibility.js';
 import { grantTargets } from './role-grants.js';
 import { roleRequestTargets } from './role-requests.js';
+import { translationTargets } from './ui-translations.js';
 import { roleUiTargets } from './role-ui.js';
 import { projectPolicyTargets } from './project-policy.js';
 import { projectIdentityTargets } from './project-identity.js';
@@ -256,6 +257,7 @@ function textTargets(root) {
     ...grantTargets,
     ...roleRequestTargets,
     ...roleUiTargets,
+    ...translationTargets,
     ...projectPolicyTargets,
     ...projectIdentityTargets,
     ...projectWebTargets,

@@ -1,0 +1,321 @@
+import { formatBytes, formatNumber, formatTime, type MessagesOf, type Translation } from "@earendil-works/pi-roam/v1";
+import type { messages } from "@earendil-works/pi-roam/v1/transcript";
+import { plural } from "./plural.ts";
+
+const CLOCK: Intl.DateTimeFormatOptions = { hour: "2-digit", minute: "2-digit", hourCycle: "h23" };
+const WEEKDAY: Intl.DateTimeFormatOptions = { weekday: "long" };
+const DAY: Intl.DateTimeFormatOptions = { day: "numeric", month: "short" };
+const DAY_IN_YEAR: Intl.DateTimeFormatOptions = { day: "numeric", month: "short", year: "numeric" };
+const TOKENS: Intl.NumberFormatOptions = {
+	notation: "compact",
+	maximumFractionDigits: 1,
+	maximumSignificantDigits: 3,
+	roundingPriority: "lessPrecision",
+};
+const DOLLARS: Intl.NumberFormatOptions = { style: "currency", currency: "USD", maximumFractionDigits: 0 };
+const KILODOLLARS: Intl.NumberFormatOptions = {
+	style: "currency",
+	currency: "USD",
+	notation: "compact",
+	maximumFractionDigits: 1,
+};
+const CENTS: Intl.NumberFormatOptions = { style: "currency", currency: "USD" };
+const FRACTION: Intl.NumberFormatOptions = { style: "currency", currency: "USD", maximumSignificantDigits: 2 };
+const PERCENT: Intl.NumberFormatOptions = { style: "percent" };
+const TENTHS: Intl.NumberFormatOptions = { minimumFractionDigits: 1, maximumFractionDigits: 1 };
+const PADDED: Intl.NumberFormatOptions = { minimumIntegerDigits: 2 };
+const LIST = new Intl.ListFormat("ru", { type: "conjunction" });
+
+function exactDollars(amount: number): string {
+	return formatNumber(amount, amount === 0 || amount >= 1 ? CENTS : FRACTION);
+}
+
+function elapsed(seconds: number): string {
+	return seconds < 60
+		? `${formatNumber(seconds)} с`
+		: `${formatNumber(Math.floor(seconds / 60))} мин ${formatNumber(seconds % 60, PADDED)} с`;
+}
+
+export const catalog = {
+	namespace: "pi.transcript",
+	locale: "ru",
+	messages: {
+		sessionView: "Диалог",
+		denied: "У вас нет доступа к чтению этого диалога.",
+		missing: "Здесь нет такого диалога.",
+		messageUnavailable: "Это сообщение недоступно.",
+		composerUnavailable: "Отсюда нельзя отправлять сообщения в этот диалог.",
+		loading: "Загрузка…",
+		loadingConversation: "Загрузка диалога…",
+		earlier: "Предыдущие сообщения",
+		loadingEarlier: "Загрузка предыдущих сообщений…",
+		start: "Начало диалога",
+		gap: "Загрузить ещё",
+		conversationFailed: "Не удалось загрузить диалог.",
+		revealFailed: "Не удалось загрузить это сообщение.",
+		findingMessage: "Поиск сообщения…",
+		earlierFailed: "Не удалось загрузить предыдущие сообщения.",
+		gapFailed: "Не удалось загрузить эти сообщения.",
+		toEnd: "Прокрутить до конца",
+		copyAnswer: "Копировать ответ",
+		copied: "Скопировано",
+		thought: "Рассуждение",
+		note: "Заметка",
+		compacted: "Контекст сжат",
+		handoff: "Контекст передан",
+		viewSummaryLabel: "Контекст сжат. Показать сводку",
+		viewNoteLabel: "Контекст передан. Показать заметку",
+		compactionSummary: "Сводка после сжатия",
+		handoffNote: "Заметка о передаче контекста",
+		summaryTab: (entry: number) => `Сводка № ${formatNumber(entry)}`,
+		handoffTab: (entry: number) => `Передача № ${formatNumber(entry)}`,
+		reset: "Новый контекст",
+		compacting: "Сжатие контекста…",
+		cancelCompaction: "Отменить",
+		cancelCompactionLabel: "Отменить сжатие контекста",
+		stopped: "Остановлено",
+		answerFailed: "Не удалось получить ответ",
+		runFailed: "Агент завершил работу без ответа",
+		pickModel: "Выбрать модель",
+		used: (tool: string, count: number, place: "first" | "later") =>
+			`${place === "first" ? "Использовал" : "использовал"} ${tool}${count === 1 ? "" : ` ${formatNumber(count)} ${plural(count, "раз", "раза", "раз")}`}`,
+		failures: (count: number) => `${formatNumber(count)} ${plural(count, "ошибка", "ошибки", "ошибок")}`,
+		working: "Работает…",
+		thinking: "Рассуждает…",
+		steps: (count: number) => `${formatNumber(count)} ${plural(count, "шаг", "шага", "шагов")}`,
+		stepTime: (ms: number) =>
+			ms < 1000
+				? `${formatNumber(Math.round(ms))} мс`
+				: ms < 10_000
+					? `${formatNumber(Math.floor(ms / 100) / 10, TENTHS)} с`
+					: elapsed(Math.floor(ms / 1000)),
+		elapsed,
+		joined: (parts: readonly string[]) => parts.join(", "),
+		running: (tool: string) => `Выполнение ${tool}`,
+		statusParked: "Ожидание",
+		statusError: "Ошибка",
+		statusInterrupted: "Прервано",
+		statusCancelled: "Отменено",
+		ranScript: "Выполнил скрипт",
+		runningScript: "Выполнение скрипта",
+		questionAsked: "Агент задал вопрос",
+		questionAsking: "Агент задаёт вопрос",
+		elevationAsked: "Агент запросил права администратора",
+		elevationAsking: "Агент запрашивает права администратора",
+		elevationDropped: "Агент отказался от прав администратора",
+		elevationDropping: "Агент отказывается от прав администратора",
+		elevationEndedPlain: "У агента больше нет прав администратора",
+		elevationExpired: (place: string) => `Срок действия прав администратора у агента в «${place}» истёк`,
+		elevationTakenBack: (place: string) => `У агента отозваны права администратора в «${place}»`,
+		elevationTakenBackBy: (place: string, by: string) =>
+			`Пользователь ${by} отозвал у агента права администратора в «${place}»`,
+		elevationRemoved: (place: string) =>
+			`Агент лишился прав администратора в «${place}» из-за удаления этого объекта`,
+		thingRequested: "Агент запросил объект",
+		thingRequesting: "Агент запрашивает объект",
+		questionReply: "Ответ на вопрос",
+		questionResolved: "На вопрос дан ответ",
+		questionDeclined: "Вопрос отклонён",
+		questionExpired: "Время для ответа на вопрос истекло",
+		questionClosed: "Вопрос закрыт",
+		requestReply: "Изменение статуса запроса",
+		requestStatusResolved: "Запрос выполнен",
+		requestStatusDeclined: "Отклонён",
+		requestStatusExpired: "Срок истёк",
+		requestStatusClosed: "Закрыт",
+		answerYes: "Да",
+		answerNo: "Нет",
+		answerAllow: "Разрешить",
+		settledAnswered: "Ответ дан",
+		settledApproved: "Одобрено",
+		ranScripts: (count: number, place: "first" | "later") =>
+			`${place === "first" ? "Выполнил" : "выполнил"} ${count === 1 ? "скрипт" : `${formatNumber(count)} ${plural(count, "скрипт", "скрипта", "скриптов")}`}`,
+		scriptCalls: (count: number, failed: number) =>
+			`${formatNumber(count)} ${plural(count, "вызов", "вызова", "вызовов")}${failed === 0 ? "" : `, с ошибкой: ${formatNumber(failed)}`}`,
+		script: "Скрипт",
+		output: "Вывод",
+		stepsTitle: "Шаги",
+		stepsEmpty: "Чтобы увидеть шаги агента, нажмите на строку его работы в истории диалога.",
+		runFurther: "Этот запуск находится выше в истории диалога.",
+		loadEarlier: "Загрузить предыдущие сообщения",
+		runGone: "В этом диалоге нет такого запуска.",
+		input: "Входные данные",
+		error: "Ошибка",
+		images: (count: number): string => (count === 1 ? "Изображение" : "Изображения"),
+		noOutput: "Нет вывода.",
+		outputNotKept: "После завершения вызова его вывод не сохраняется.",
+		runningNow: "Выполняется…",
+		copy: "Копировать",
+		detailGroup: "История диалога",
+		detail: "Уровень детализации",
+		detailHint: "Насколько подробно показывать работу агента в истории диалога",
+		detailLevel: (level: number): string =>
+			level === 1 ? "Только ответы" : level === 2 ? "Стандартный" : level === 3 ? "С рассуждениями" : "Каждый шаг",
+		message: "Сообщение",
+		placeholder: "Написать Pi…",
+		placeholderTo: (name: string) => `Написать ${name}…`,
+		placeholderChat: "Написать участникам… Для вопроса к Pi укажите @Pi",
+		chatMode: "Режим чата",
+		chatModeOn: "Режим чата включён: сообщения получают участники. Чтобы задать вопрос Pi, упомяните @Pi.",
+		chatModeOff: "Режим чата выключен: сообщения получает Pi.",
+		chatMessage: "Чат",
+		noModelChosen: "Модель не выбрана",
+		chooseModel: "Выбрать модель",
+		restoresSubagent: "Отправка сообщения вернёт субагента из архива",
+		send: "Отправить",
+		steer: "На следующем шаге",
+		queue: "В очередь",
+		sendToPi: "Отправить Pi",
+		sendToPeople: "Отправить участникам",
+		stop: "Остановить",
+		sendCommand: "Отправить сообщение",
+		queueCommand: "Поставить сообщение в очередь",
+		sendOtherCommand: "В режиме чата отправить Pi, иначе — участникам",
+		chatModeCommand: "Включить или выключить режим чата",
+		stopCommand: "Остановить агента",
+		stopRun: "Остановить выполнение",
+		detailCommand: "Уровень детализации…",
+		compactCommand: "Сжать контекст…",
+		compactTitle: "Инструкции для составления сводки (необязательно)",
+		compactNow: "Сжать сейчас",
+		compactWith: (instructions: string) => `Сжать по инструкции: ${instructions}`,
+		commandsTitle: "Команды",
+		compactHint: "[инструкции] · Вручную сжать контекст сессии",
+		close: "Закрыть",
+		draftNotSaved: "Не удалось сохранить черновик на этом устройстве: хранилище браузера заполнено или отключено.",
+		suggestions: "Подсказки",
+		nothingFound: "Ничего не найдено",
+		searching: "Поиск…",
+		goInto: "Перейти в эту папку",
+		more: "Ещё",
+		mentioned: (label: string, what: string) => `${label} · ${what}`,
+		mentionOpens: (label: string, what: string) => `@${label}, ${what}`,
+		mentionOpensWarned: (label: string, what: string, warning: string) => `@${label}, ${what}: ${warning}`,
+		mentionOpensAfter: (what: string) => `, ${what}`,
+		mentionOpensAfterWarned: (what: string, warning: string) => `, ${what}: ${warning}`,
+		unavailable: "Pi не может это прочитать",
+		notRead: "Pi не удалось это прочитать",
+		pasted: "Вставлено",
+		pastedText: "вставленный текст",
+		lines: (count: number) => `${formatNumber(count)} ${plural(count, "строка", "строки", "строк")}`,
+		quoted: "Цитата из ответа:",
+		quotedShort: "Цитата:",
+		quotedResponse: "цитата из ответа",
+		chipSelected: (name: string, description: string, key: string) =>
+			`Выбрано: ${name}, ${description}. Чтобы удалить, нажмите ${key}`,
+		chipRemoved: (name: string) => `Удалено: ${name}`,
+		quote: "Цитировать",
+		upload: "Загрузка",
+		uploadedFile: "файл",
+		attach: "Прикрепить файлы",
+		uploading: (name: string) => `Загрузка файла «${name}»`,
+		fileSize: (bytes: number) => formatBytes(bytes),
+		uploadsAtSend: "Загрузится при отправке сообщения",
+		sendingOnce: (files: number) =>
+			files === 1 ? "Отправка после загрузки файла" : `Отправка после загрузки всех файлов (${formatNumber(files)})`,
+		attachNothing: "Здесь нельзя прикреплять файлы.",
+		handedUploading: "Загрузка файлов…",
+		handedSending: "Отправка…",
+		handedNotSent: "Сессия создана, но отправить в неё это сообщение не удалось.",
+		didntUpload: (name: string, why: string) =>
+			`Не удалось загрузить файл «${name}». ${why}${/[.!?…]$/.test(why) ? "" : "."}`,
+		uploadsFailed: (sentences: readonly string[]) => sentences.join(" "),
+		retry: "Повторить",
+		uploadGone: (name: string) =>
+			`Не удалось загрузить файл «${name}»: место назначения больше недоступно. Прикрепите файл заново.`,
+		uploadStranded: (names: readonly string[]) =>
+			names.length === 1
+				? `Сообщение не отправлено: загрузка файла «${names[0]}» началась до обновления. Дождитесь окончания загрузки и отправьте сообщение или удалите вложение.`
+				: `Сообщение не отправлено: загрузка файлов ${LIST.format(names)} началась до обновления. Дождитесь окончания загрузки и отправьте сообщение или удалите эти вложения.`,
+		uploadUnheld: (names: readonly string[]) =>
+			names.length === 1
+				? `Сообщение не отправлено: файл «${names[0]}» прикреплён до обновления. Прикрепите его заново или удалите вложение.`
+				: `Сообщение не отправлено: файлы ${LIST.format(names)} прикреплены до обновления. Прикрепите их заново или удалите эти вложения.`,
+		leftOut: (names: readonly string[], limit: string) =>
+			`Не удалось прикрепить ${formatNumber(names.length)} ${plural(names.length, "файл", "файла", "файлов")} из-за ограничения размера в ${limit}: ${LIST.format(names)}.`,
+		dropFiles: "Отпустите файлы, чтобы прикрепить их",
+		dropMentions: "Отпустите, чтобы добавить упоминание",
+		modelRefused: (name: string, reason: string) => `Не удалось выбрать модель «${name}»: ${reason}`,
+		levelRefused: (level: string, reason: string) =>
+			`Не удалось установить уровень рассуждения «${level}»: ${reason}`,
+		sentToday: (at: number) => formatTime(at, CLOCK),
+		sentYesterday: (at: number) => `Вчера в ${formatTime(at, CLOCK)}`,
+		sentThisWeek: (at: number) => `${formatTime(at, WEEKDAY)}, ${formatTime(at, CLOCK)}`,
+		sentThisYear: (at: number) => `${formatTime(at, DAY)}, ${formatTime(at, CLOCK)}`,
+		sentBefore: (at: number) => `${formatTime(at, DAY_IN_YEAR)}, ${formatTime(at, CLOCK)}`,
+		you: "Вы",
+		messageRole: "сообщение",
+		someone: "Кто-то",
+		anAgent: "Агент",
+		subagentFailed: (name: string) => `${name} · ошибка`,
+		openSubagent: (name: string) => `Открыть «${name}»`,
+		subagentStopped: (name: string) => `${name} · остановлен`,
+		showMore: "Показать больше",
+		showLess: "Показать меньше",
+		imageOf: (index: number, count: number) => `Изображение ${formatNumber(index)} из ${formatNumber(count)}`,
+		morePictures: (count: number) => `+${formatNumber(count)}`,
+		pictureFailed: "Не удалось загрузить изображение.",
+		pictureCount: (index: number, count: number) => `${formatNumber(index)} из ${formatNumber(count)}`,
+		pictureActions: "Действия",
+		pictureDownload: "Скачать",
+		pictureOpen: "Открыть во вкладке",
+		pathChoose: "Что открыть?",
+		pathNotFound: (path: string, folder: string) =>
+			`В папке «${folder}» и её подпапках не найдено ничего с именем «${path}».`,
+		pathNotThere: (path: string) => `Путь «${path}» не найден.`,
+		pathPartial: "Папка большая, поэтому результаты поиска могут быть неполными.",
+		itemOpen: (name: string) => `Открыть «${name}»`,
+		itemNotAvailable: "Недоступно",
+		pictureClose: "Закрыть",
+		picturePrevious: "Предыдущее изображение",
+		pictureNext: "Следующее изображение",
+		queuedSteer: "В очереди (на следующем шаге)",
+		queuedFollowUp: "В очереди (после ответа)",
+		editQueued: "Изменить",
+		cancelQueued: "Отменить",
+		queuedGone: "Этого сообщения уже нет в очереди.",
+		contextSize: (size: number | null) => `/${size === null ? "–" : formatNumber(size, TOKENS)}`,
+		contextFigureName: (used: number, size: number | null) =>
+			size === null
+				? `Контекст: ${formatNumber(used)} ${plural(used, "токен", "токена", "токенов")}`
+				: `Контекст: использовано ${formatNumber(used)} из ${formatNumber(size)} ${plural(size, "токена", "токенов", "токенов")}`,
+		contextName: "Контекст",
+		contextUnknownName: "Размер контекста станет известен после загрузки предыдущих сообщений",
+		contextShare: (share: number) => `Использовано ${formatNumber(share, PERCENT)}`,
+		contextUsed: "Использовано",
+		contextFree: "Свободно",
+		contextOf: (size: number) => `из ${formatNumber(size, TOKENS)}`,
+		tokenCount: (count: number) => formatNumber(count, TOKENS),
+		cacheFigure: (rate: number | null) => `Кэш ${rate === null ? "–" : formatNumber(rate, PERCENT)}`,
+		cacheFigureName: (rate: number | null) =>
+			rate === null
+				? "Доля попаданий в кэш: запросов ещё не было"
+				: `Доля попаданий в кэш: ${formatNumber(rate, PERCENT)}`,
+		cacheName: "Доля попаданий в кэш",
+		cacheTitle: "Доля попаданий в кэш за последний запрос",
+		cacheRead: "Из кэша",
+		cacheWritten: "Записано в кэш",
+		cacheMissed: "Не кэшировано",
+		cacheConversation: "Этот диалог",
+		share: (share: number) => formatNumber(share, PERCENT),
+		costLessThan: (amount: number) => `<${formatNumber(amount, CENTS)}`,
+		costCents: (amount: number) => formatNumber(amount, CENTS),
+		costDollars: (amount: number) => formatNumber(amount, DOLLARS),
+		costCompact: (amount: number) => formatNumber(amount, KILODOLLARS),
+		costFigureName: (amount: number) => `Стоимость этой сессии: ${exactDollars(amount)}`,
+		costName: "Стоимость",
+		costTitle: "Стоимость сессии",
+		costAgentTitle: (name: string) => `Стоимость: ${name}`,
+		costAgents: "По агентам",
+		costSession: "Сессия",
+		costMain: "Основной агент",
+		costHere: "текущий",
+		costInput: "Ввод",
+		costOutput: "Вывод",
+		costCacheRead: "Чтение из кэша",
+		costCacheWrite: "Запись в кэш",
+		costLast: "Последний ответ",
+		money: exactDollars,
+		noFigure: "–",
+	} satisfies Partial<MessagesOf<typeof messages>>,
+} satisfies Translation;

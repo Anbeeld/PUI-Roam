@@ -25,7 +25,7 @@ This experimental distribution runs a local Pi Roam server with exact pinned dep
 - **[Move projects and sessions between apps](docs/app-navigation-patch.md).** Change the app for one project or up to 1,000 sessions with the same parent and source app. Review access changes before confirming. Standalone sessions stay standalone.
 - **Assign [app roles](docs/app-roles-patch.md).** In **All people**, a Pi Owner can keep someone an Editor globally and make them an Admin across Coding projects and sessions, including private ones. Owners can also set default apps for custom workspace types.
 - **[Limit a provider to selected apps](docs/app-roles-patch.md#provider-app-access).** All apps start checked under **App access**. A Pi Owner can reserve a sign-in for Coding by unchecking the other apps. The server checks the session's own app and workspace permissions.
-- **[Translate built-in controls](docs/app-messages-patch.md).** Apps can customize labels, hints and screen-reader text without changing the user's language elsewhere.
+- **[Translate built-in controls](docs/app-messages-patch.md).** Apps can customize labels, hints and screen-reader text for each language. Changing your Roam language updates open apps immediately.
 - **Control shared workspaces and account access.** Lets Pi Owners hide models from pickers via [Model visibility](docs/model-visibility-patch.md), configure [Project defaults](docs/project-defaults-patch.md) separately from session sharing, and recover non-owner accounts via [Account recovery](plugins/pi-roam-user-recovery/README.md).
 - **Maintain as one pinned distribution.** Verifies bundled Node `26.15.1` and Pi Roam `1.12.0`, tracks plugins with SHA-256 receipts, supports offline and idle-wait updates with rollback, and offers a standalone install plus opt-in OS login autostart.
 
@@ -49,6 +49,12 @@ npm run doctor
 ```
 
 Login starts the PUI-patched server and opens the one-time owner sign-in link in your default browser. Keep that link private. Configure a provider in Roam, select an account and model, and open a trusted project. The launcher does not migrate standalone Pi credentials or sessions.
+
+### Choose your language
+
+After signing in, open **Your settings → Preferences → Language and region → Language**. Leave **Browser language** selected to follow your browser, or choose English, French, German, Japanese, Korean, Russian (русский), Spanish, Simplified Chinese or Traditional Chinese. Your choice applies across open apps and follows your account.
+
+The [translations plugin](plugins/pui-translations/README.md) comes with setup and updates. Changing the interface language leaves your conversations, agent instructions and slash commands unchanged.
 
 ### Target and install options
 
@@ -87,6 +93,8 @@ Pass `-- --pi <name>` on any command to target a non-default named Pi (for examp
 - **Standalone and autostart removal:** `npm run uninstall:standalone` removes a standalone copy only when its `.pui-roam-runtime` marker is valid. `npm run autostart:disable` disables and removes the OS autostart entry only when its canonical SHA-256 integrity marker matches verbatim; user-modified or foreign entries are preserved.
 
 After any update, rollback, or restoration, run `npm start` and `npm run doctor`. The check fails if a managed runtime patch or icon has drifted. Run `npm test` from the checkout for the automated test suite. See the [patch reference](docs/patches.md#lifecycle-locking-standalone-and-autostart) for locking and interrupted-maintenance recovery rules.
+
+**Upgrading custom apps to v1.0.3.** If your app uses `appView.dictionary`, [group its messages by locale](docs/app-messages-patch.md#upgrading-to-v103) within each namespace. The old flat format is no longer supported.
 
 **Upgrading custom apps to v1.0.2.** If your plugin only calls `appView`, [register the app](docs/app-navigation-patch.md#register-an-app-in-v102) with `appServer(self, id)` in the same plugin's server facet when you update the runtime. Use the ID of the web view. Without a matching registration the app is unavailable, even through a direct app link.
 
@@ -139,10 +147,11 @@ PUI Roam builds on open-source projects from the Pi and Roam ecosystem. Thank yo
 | [`@playwright/mcp`](https://github.com/microsoft/playwright-mcp) 0.0.88 | Isolated headless Chrome browser automation per session worker |
 | [`jalco.ask`](plugins/jalco-ask/UPSTREAM.md) 0.3.0 | Blocking questions, confirmations, picks, inputs, and Add to chat |
 | [`pi-roam-user-recovery`](plugins/pi-roam-user-recovery/UPSTREAM.md) 1.0.0 | Owner-issued single-use sign-in links for existing non-owners |
+| [d0nperinion’s Russian catalogs](plugins/pui-translations/UPSTREAM.md) | Russian interface messages and built-in plugin descriptions adapted for Pi Roam 1.12.0 |
 | [Jan Bureš's Usage](plugins/pui-usage/README.md) 0.1.0 (adapted) | Plan limit polling, Usage page, footer integration, and Codex Fast mode |
 | [narumiruna auto-title](plugins/pui-session/README.md) (adapted) | First-prompt automatic session title generation |
 
-See the [component reference](docs/components.md) for all 11 managed plugins and the repository layout.
+See the [component reference](docs/components.md) for all 12 managed plugins and the repository layout.
 
 ## Configuration and patches
 
@@ -170,7 +179,7 @@ Roam's `@skill` composer autocomplete still reflects only `pi.prompt`'s built-in
 
 ## License
 
-PUI Roam is released under the [MIT License](LICENSE). Upstream dependencies and vendored or adapted plugins retain their own licenses; see the `UPSTREAM.md` and `LICENSE` files in [`plugins/jalco-ask`](plugins/jalco-ask/UPSTREAM.md), [`plugins/pi-roam-user-recovery`](plugins/pi-roam-user-recovery/UPSTREAM.md), [`plugins/pui-usage`](plugins/pui-usage/LICENSE), and [`plugins/pui-session`](plugins/pui-session/LICENSE). PUI Roam is an independent, unofficial project not affiliated with or endorsed by Earendil or Pi; the PUI Roam icon is adapted from Pi's block logo.
+PUI Roam is released under the [MIT License](LICENSE). Upstream dependencies and vendored or adapted plugins retain their own licenses; see the `UPSTREAM.md` and `LICENSE` files in [`plugins/jalco-ask`](plugins/jalco-ask/UPSTREAM.md), [`plugins/pi-roam-user-recovery`](plugins/pi-roam-user-recovery/UPSTREAM.md), [`plugins/pui-translations`](plugins/pui-translations/LICENSE), [`plugins/pui-usage`](plugins/pui-usage/LICENSE), and [`plugins/pui-session`](plugins/pui-session/LICENSE). PUI Roam is an independent, unofficial project not affiliated with or endorsed by Earendil or Pi; the PUI Roam icon is adapted from Pi's block logo.
 
 ## Looking for skills to add into PUI Roam?
 

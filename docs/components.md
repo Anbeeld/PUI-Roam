@@ -16,6 +16,7 @@ Pinned runtime and dependency versions live in [`package.json`](../package.json)
 | Browser automation | [`@playwright/mcp`](https://github.com/microsoft/playwright-mcp) | `0.0.88` | Lazy MCP server driving isolated headless Chrome per session worker |
 | Structured questions & selection quoting | [`jalco.ask`](../plugins/jalco-ask/UPSTREAM.md) | `0.3.0` | Vendored MIT plugin for blocking questions/confirmations and `Cmd+L`/`Ctrl+L` Add to chat |
 | Owner-assisted account recovery | [`pi-roam-user-recovery`](../plugins/pi-roam-user-recovery/UPSTREAM.md) | `1.0.0` | Vendored MIT plugin letting Pi owners issue single-use sign-in links for existing non-owners |
+| Russian interface | [d0nperinion’s Pi fork](../plugins/pui-translations/UPSTREAM.md) | `1bd0c10` | MIT catalogs adapted for Pi Roam 1.12.0 |
 | Usage & plan limits | [Jan Bureš's Usage](../plugins/pui-usage/README.md) | `0.1.0` | Adapted MIT plugin (`local.usage`) with session footer limits, OpenCode Go key-only reading, and Codex Fast mode |
 | Automatic session titles | [narumiruna auto-title](../plugins/pui-session/README.md) | Adapted MIT | Adapted title routines inside `pui.session` alongside compaction recall |
 
@@ -33,6 +34,7 @@ All plugins under `plugins/` are mirrored into `<managed-root>/plugins/` and ver
 | Model catalog, policy, skills & summaries | `pui-policy` (`pui.policy`) | `config/model-policy.json`, `config/reasoning-summaries.json` | [pui-policy README](../plugins/pui-policy/README.md) |
 | Web research & browser automation | `pui-research` (`pui.research`) | `config/web-search.json` | [pui-research README](../plugins/pui-research/README.md) |
 | Automatic titles & compaction recall | `pui-session` (`pui.session`) | `config/session-titles.json` | [pui-session README](../plugins/pui-session/README.md) |
+| Russian catalogs & translated plugin descriptions | `pui-translations` (`pui.translations`) | None | [pui-translations README](../plugins/pui-translations/README.md), [interface translations](patches.md#interface-translations) |
 | Usage, plan limits & Codex Fast | `pui-usage` (`local.usage`) | `PUI_ROAM_CODEX_FAST=1` | [pui-usage README](../plugins/pui-usage/README.md), [usage-footer-patch.md](usage-footer-patch.md), [usage-provider-patch.md](usage-provider-patch.md) |
 | Structured questions & Add to chat | `jalco-ask` (`jalco.ask`) | None | [jalco-ask README](../plugins/jalco-ask/README.md), [UPSTREAM.md](../plugins/jalco-ask/UPSTREAM.md) |
 | Owner-assisted account recovery | `pi-roam-user-recovery` (`pi-roam-user-recovery`) | None | [pi-roam-user-recovery README](../plugins/pi-roam-user-recovery/README.md), [UPSTREAM.md](../plugins/pi-roam-user-recovery/UPSTREAM.md) |
@@ -60,6 +62,7 @@ PUI-Roam/
 |   |-- pui-policy/               model_list, model-policy, reasoning summaries, load_skill
 |   |-- pui-research/             lazy pi-web-access and Playwright MCP servers
 |   |-- pui-session/              first-prompt auto-titles and session_recall
+|   |-- pui-translations/         Russian catalogs and localized managed plugin titles and descriptions
 |   `-- pui-usage/                plan limits, Usage page, footer widget, Codex Fast mode
 |-- scripts/
 |   |-- roam.js                   main CLI entry point for setup, launch, doctor, and maintenance
@@ -94,7 +97,9 @@ PUI-Roam/
 |   |-- provider-app-ui.js        provider App access checkboxes and clearing unavailable draft models
 |   |-- app-provider-policy.js    destination model previews and provider checks during creation
 |   |-- provider-move.js          provider access losses in move previews
-|   |-- app-messages.js           app-specific dictionaries for built-in controls
+|   |-- ui-translations.js        translations for PUI controls in Roam's built-in catalogs
+|   |-- generate-russian-ui.js    writes the managed plugin's Russian runtime additions
+|   |-- app-messages.js           per-app dictionaries for built-in controls by locale
 |   |-- app-navigation.js         navigation assignments, sidebar paths, pins and archives
 |   |-- app-navigation-settings.js  Global Admin switch for sidebars on this Pi
 |   |-- app-navigation-web.js     app-aware workspace creation and navigation hooks

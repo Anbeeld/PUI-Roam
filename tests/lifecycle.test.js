@@ -95,7 +95,7 @@ test('update, start and doctor reject mismatched pi-web-access and @playwright/m
   writeFileSync(join(fake, 'package.json'), JSON.stringify(pkg));
   for (const file of [
     'roam.js', 'target.js', 'lifecycle.js', 'archive.js', 'branding.js', 'approval-routing.js',
-    'role-grants.js', 'role-requests.js', 'role-ui.js', 'model-visibility.js', 'usage-footer.js', 'goal-strip.js',
+    'role-grants.js', 'role-requests.js', 'role-ui.js', 'ui-translations.js', 'model-visibility.js', 'usage-footer.js', 'goal-strip.js',
     'project-policy.js', 'project-identity.js', 'project-web.js', 'subagent-profiles.js',
     'app-role-management.js', 'app-registry.js', 'app-roles.js', 'app-gate.js', 'app-role-ui.js',
     'provider-apps.js', 'provider-app-ui.js',

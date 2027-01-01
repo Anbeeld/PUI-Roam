@@ -1,5 +1,7 @@
 # Model visibility
 
+The checklist, accessible checkbox labels and visibility errors follow your Roam language.
+
 Owner-controlled model picker filtering (`pui.model-visibility`) for Pi Roam `1.12.0`.
 
 - Pi Owners can open **Global → Settings**, select a provider, expand its model list, and clear checkboxes to hide models from everyone's pickers across all sign-ins of that provider kind.

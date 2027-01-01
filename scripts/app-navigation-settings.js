@@ -50,7 +50,7 @@ before('workspace-object', 'import { allow,', 'import { forbidden } from "@earen
 both('workspace-object', 'setShowsThings: ({ shown }', `setMixedAppSessions:({enabled},ctx)=>{
     const who=ctx.principal;
     if(who?.kind!=="person" || !who.signIn || caller.kind!=="person" || caller.person!==who.person)
-      throw forbidden("Sign in as a Global Admin to change app navigation.");
+      throw forbidden("Sign in as a Global Admin to change app navigation.", {message: {namespace: "pi.things.page", key: "navigationSignIn", params: []}});
     return store.setMixedAppSessions({workspace,caller,enabled},ctx);
   },`, 'setShowsThings:({shown:');
 const writeMethod = 'setMixedAppSessions:method(obj({workspace:WorkspaceId,caller:Caller,enabled:bool()})),';
@@ -65,7 +65,7 @@ const setter = `setMixedAppSessions:({workspace,caller,enabled},ctx)=>write(asyn
     return null;
   },ctx,guarded(caller,c=>shareCheck({workspace},c),()=>{
     if(caller.kind!=="person" || workspace!==world.pi)
-      throw forbidden("Only Global Admins can change app navigation.");
+      throw forbidden("Only Global Admins can change app navigation.", {message: {namespace: "pi.things.page", key: "navigationAdmins", params: []}});
   })),`;
 both('store', 'setDefaults: ({ caller,', setter, 'setDefaults:({caller,', setter.replace('write(', 'write2('));
 

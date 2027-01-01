@@ -1,6 +1,8 @@
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import test from 'node:test';
+import { createLanguage } from '@earendil-works/pi-roam/v1';
+import { messages } from '../plugins/pui-goals/messages.ts';
 import { transformSync } from 'esbuild';
 import * as react from 'react';
 import * as jsx from 'react/jsx-runtime';
@@ -16,9 +18,11 @@ function load(file, imports) {
 
 test('goal strip shows active time, pauses for blocked goals and guards budget exhaustion', t => {
   t.mock.timers.enable({ apis: ['Date'], now: 100000 });
-  let button;
+  let button, language;
   const { GoalStrip } = load('goal-strip.tsx', {
     react, './goal-strip.module.css': {},
+    './messages.ts': { messages },
+    '@earendil-works/pi-roam/v1/web': { useMessages: catalog => ({ t: catalog.in(language) }) },
     'react/jsx-runtime': { ...jsx, jsx(type, props) {
       if (type === 'button') button = props;
       return jsx.jsx(type, props);
@@ -49,6 +53,13 @@ test('goal strip shows active time, pauses for blocked goals and guards budget e
   assert.ok(button.disabled);
   assert.match(render('review', { elapsedMs: 3661000 }, true), /1:01:01/);
   assert.ok(button.disabled);
+  language = createLanguage('ru', { catalogs: new Map() }, assert.fail);
+  const translated = render('blocked', { budgetExhausted: true });
+  assert.match(translated, /aria-label="Цель"/);
+  assert.match(translated, /aria-label="Время работы"/);
+  assert.match(translated, /Заблокировано/);
+  assert.match(translated, /Бюджет исчерпан/);
+  assert.equal(button['aria-label'], 'Продолжить');
 });
 
 test('optional component reads only the current conversation and steers commands to its agent', () => {
@@ -70,6 +81,7 @@ test('optional component reads only the current conversation and steers commands
       useAction: () => ({ run: fn => fn(context), pending: true, error: 'failed' }),
     },
     [web + '/transcript']: { composerPart() {} },
+    './messages.ts': { messages },
     './contract.ts': { GoalStatus: 'status' },
     './goal-strip.tsx': { GoalStrip: 'strip' },
     './plugin.ts': { goalsPlugin: { id: String, messages: () => ({ message: String }) } },

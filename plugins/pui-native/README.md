@@ -1,5 +1,7 @@
 # Sessions and peer controls
 
+The Copy ID menu item, clipboard confirmation and clipboard error follow your Roam language.
+
 ## Working across sessions
 
 Ask the main agent in plain language. For example, “Create a session called Greeting and say hello there.” For a session visible in the Coding sidebar, open **… → Copy ID** beside its name. Paste the UUID into a request such as “Read the last three messages in session …”. Copying the ID grants no access.

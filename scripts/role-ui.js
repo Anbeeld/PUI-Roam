@@ -59,9 +59,9 @@ export function TemporaryForm(form: TemporaryProps) {
         <Notice.Root live={false} semantic="warning">
           <Notice.Icon />
           <Notice.Title>
-            {form.workspace !== form.session && "Outside access makes the requesting session private. "}
-            {readers !== undefined && ("People with access at request time: " + readers + ". ")}
-            Session readers can see retrieved content. The audience can change.
+            {form.workspace !== form.session && t("temporaryOutside")}{" "}
+            {readers !== undefined && t("temporaryReaders", readers)}{" "}
+            {t("temporaryAudience")}
           </Notice.Title>
         </Notice.Root>
         <RowList>
@@ -159,7 +159,7 @@ function SurvivingGrants() {
           const result = await run(ctx => inbox.plain.revokeSurvivingGrant({ request }, ctx));
           if (result.kind === "done") setRead(current => current?.inbox === inbox
             ? { inbox, grants: current.grants.filter(grant => grant.request !== request) } : current);
-        }}>Revoke if still active</Button>
+        }}>{t("temporaryRevokeActive")}</Button>
       </Stack>
     </Card>)}
     <ErrorLine text={error} />
@@ -171,13 +171,14 @@ function SurvivingGrants() {
 let lastRevoked: string | undefined;
 
 function RevokeTemporary({ request, yourAnswer }: Pick<RequestView, "request" | "yourAnswer">) {
+  const { t } = useMessages(page);
   const held = useHeld(Request, { request }, []);
   const access = held.kind === "ready" ? held.held.can.view : undefined;
   const action = useAction(access);
   const [done, setDone] = useState(false);
   const until = (yourAnswer as { until?: number } | undefined)?.until;
   if (!access || (until !== undefined && until !== NO_TIME && until <= epochNow())) return null;
-  if (done || lastRevoked === request) return <Text>This grant has ended.</Text>;
+  if (done || lastRevoked === request) return <Text>{t("temporaryEnded")}</Text>;
   return <>
     <Button pending={action.pending} onClick={async () => {
       const result = await action.run(ctx => access.revokeGrant({}, ctx));
@@ -185,7 +186,7 @@ function RevokeTemporary({ request, yourAnswer }: Pick<RequestView, "request" | 
         lastRevoked = request;
         setDone(true);
       }
-    }}>Revoke if still active</Button>
+    }}>{t("temporaryRevokeActive")}</Button>
     <ErrorLine text={action.error} />
   </>;
 }
@@ -197,7 +198,7 @@ const isLower = type => `Object.values(PuiElevations).some(item => item.name ===
 const lowerSummary = `{${isLower('view.type')} && view.available && (
         <Stack align="stretch" gap="xSmall">
           <Text data-role-request-beneficiary="">
-            {view.asker === "Agent" ? t("requestRoleBeneficiaryHidden") : t("requestRoleBeneficiary", view.asker)}
+            {view.asker === "Agent" ? t("requestRoleBeneficiaryHidden") : t("requestRoleBeneficiary", requestAgentLabel(view, t("requestAgent")))}
             {" · "}{view.place}
           </Text>
           {view.outcome?.kind === "resolved" && view.outcome.result != null &&
@@ -217,6 +218,7 @@ export const roleUiTargets = [
   patch('things/web.tsx',
     once('import { ChoiceFormView,', `import { preferenceSection } from "@earendil-works/pi-roam/v1/web/preferences";
 import { IssuedGrants, ChoiceFormView,`),
+    once('\tuseHeld,', '\tuseHeld, useMessages,'),
     once('pageHold(self, PublicBaseHold);', `pageHold(self, PublicBaseHold);
   preferenceSection(self, {
     name: "temporary-grants",
@@ -230,6 +232,10 @@ import { IssuedGrants, ChoiceFormView,`),
     once('requestForm(self, AskElevation,', `for (const role of ${roles}) {
     requestForm(self, PuiElevations[role], TemporaryForm, {
       title: page.message(RUNG_WORD[role]),
+      description: function TemporaryDescription() {
+        const { t } = useMessages(page);
+        return t("temporaryRoleTitle", t(RUNG_WORD[role]));
+      },
       icon: PersonAddIcon,
       keepDraft: true,
     });
@@ -242,16 +248,36 @@ import { IssuedGrants, ChoiceFormView,`),
     once('type RequestView,', 'epochNow, Request, RequestInbox, type RequestInboxPage, type RequestView,'),
     once('useRequest,', 'useRequest, useHeld, useAction, ErrorLine,'),
     once('useLayoutEffect, useRef', 'useEffect, useLayoutEffect, useRef, useState'),
-    once('function RequestSummary(', revoke + 'function RequestSummary('),
+    once('function RequestSummary(', revoke + `function requestAgentLabel(view: RequestView, agent: string) {
+  // The projection removes askingSession. Only agent-only role requests
+  // guarantee that the displayed label isn't a person's literal name.
+  if (view.type !== AskRole.name && view.type !== AskElevation.name && !${isLower('view.type')}) return view.asker;
+  if (view.asker === "Agent") return agent;
+  const suffix = "'s agent";
+  return view.asker.endsWith(suffix)
+    ? agent + " (" + view.asker.slice(0, -suffix.length) + ")"
+    : view.asker;
+}
+
+function RequestSummary(`),
+    once('view.conversation ? t("requestAgent") : view.asker', 'view.conversation ? t("requestAgent") : requestAgentLabel(view, t("requestAgent"))'),
+    once('t("requestElevationAsks", view.asker, view.place)', 't("requestElevationAsks", requestAgentLabel(view, t("requestAgent")), view.place)'),
     once('{state.renderForm()}', `{state.renderForm()}
       {view && issuedByMe(view) &&
         <RevokeTemporary key={view.request} request={view.request} yourAnswer={view.yourAnswer} />}`),
     once('import { AskElevation,', 'import { PuiElevations, AskElevation,'),
     once('type === AskElevation.name)', 'type === AskElevation.name || ' + isLower('type') + ')'),
     once('{view.type === AskRole.name &&', lowerSummary + '\n\t\t\t{view.type === AskRole.name &&'),
+    once('t("requestRoleBeneficiary", view.asker)}\n\t', 't("requestRoleBeneficiary", requestAgentLabel(view, t("requestAgent")))}\n\t'),
     once('t("requestRoleElectorate")', 't("temporaryAdmins")')),
   patch('things/page-messages.ts',
     once('requestReviewElevation: "Review…",', `temporaryAdmins: "An eligible Admin or Owner can answer.",
+      temporaryRoleTitle: (role: string) => "Temporary " + role + " access for an agent",
+      temporaryOutside: "Outside access makes the requesting session private.",
+      temporaryReaders: (count: number) => "People with access at request time: " + formatNumber(count) + ".",
+      temporaryAudience: "Session readers can see retrieved content. The audience can change.",
+      temporaryRevokeActive: "Revoke if still active",
+      temporaryEnded: "This grant has ended.",
       temporaryGrants: "Temporary grants",
       temporaryNoHistory: "Admin grants without request history",
       temporaryIssued: (at: number, request: string) => "Granted " + formatTime(at, UNTIL) + " · " + request,
@@ -271,6 +297,16 @@ import { IssuedGrants, ChoiceFormView,`),
   // Historic end entries and call summaries lack a role. Keep those labels
   // neutral in every locale instead of reusing an Admin-only translation.
   patch('transcript/request-entries.tsx',
+    once('useMessages,', 'useMessageText, useMessages,'),
+    once('const state = useRequest(request);', 'const text = useMessageText();\n\tconst state = useRequest(request);'),
+    once('if (settled.by === undefined) return <ReplyCard', `const temporaryRole = Object.values(PuiElevations).find(item => item.name === view.type)?.atLeast;
+    const description = temporaryRole ? text({
+      namespace: "pi.things.page", key: "temporaryRoleTitle",
+      params: [text({namespace: "pi.things.page", key: {viewer:"roleViewer", participant:"roleParticipant", editor:"roleEditor", admin:"roleAdmin"}[temporaryRole], params: []})],
+    }) : view.description;
+    if (settled.by === undefined) return <ReplyCard`),
+    once('answer={view.description}', 'answer={description}'),
+    once('footer={view.description}', 'footer={description}'),
     once('import { AskElevation,', 'import { PuiElevations, AskElevation,'),
     once('view.type === AskElevation.name)', 'view.type === AskElevation.name || ' + isLower('view.type') + ')'),
     ...['Asked','Asking','Dropped','Dropping','EndedPlain','Expired','Removed','TakenBack','TakenBackBy'].map(
@@ -292,10 +328,12 @@ import { IssuedGrants, ChoiceFormView,`),
       "Temporary agent access at " + formatNumber(count) + " places",
     elevatedTitle: "Agents' Admin",`)),
   patch('coding/session-elevated.tsx',
+    once('useMessages,', 'useMessageText, useMessages,'),
+    once('const back = (workspaces:', 'const text = useMessageText();\n\tconst back = (workspaces:'),
     once('t("elevatedCount",', 't("temporaryCount",'),
     { from: 't("elevatedTitle")', to: 't("temporaryTitle")', count: 2 },
     once('label={t("elevatedAt", row.place)}',
-      'label={{viewer: "Viewer", participant: "Participant", editor: "Editor", admin: "Admin"}[row.role ?? "admin"] + " · " + t("elevatedAt", row.place)}')),
+      'label={text({namespace: "pi.things.page", key: {viewer:"roleViewer", participant:"roleParticipant", editor:"roleEditor", admin:"roleAdmin"}[row.role ?? "admin"], params: []}) + " · " + t("elevatedAt", row.place)}')),
   patch('coding/rail-access.tsx', once('t("elevatedCount",', 't("temporaryCount",')),
   patch('harness/messages.ts',
     once('placesAskElevation: "Ask for Admin",', `temporaryAsk: "Ask for temporary access",

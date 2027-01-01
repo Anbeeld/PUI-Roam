@@ -106,7 +106,7 @@ for (const file of ["main.js","worker.js"])
 both("me-object", "blockedApps:constant([]),", "readOnlyRootKinds:constant([]),blockedApps:constant([]),");
 const field = "blockedApps:self.derive(";
 both("me-object", field, `readOnlyRootKinds:self.derive([self.registry(AccessHandles),self.get(ThingsStore,{}).requestAccessRevision],
-  ([handle])=>{if(!handle?.open) throw new Error("App roles are unavailable."); return handle.readOnlyRootKinds(person)}),
+  ([handle])=>{if(!handle?.open) throw new ChordError({code: "unavailable", message: "App roles are unavailable.", details: {message: {namespace: "pi.things.page", key: "rolesUnavailable", params: []}}}); return handle.readOnlyRootKinds(person)}),
   ` + field);
 
 export const appBoundaryTargets = [...targets.values()];

@@ -3,6 +3,7 @@
 How much of your Claude, Codex and OpenCode Go plans is used and when the limits reset, plus what Pi itself used per
 day and model. Open **Usage** from the sidebar or beside a chat.
 The PUI Roam session footer shows the selected account's limits.
+The page and footer use your Roam language for labels, plan limits and reset times.
 
 ## Plan limits
 

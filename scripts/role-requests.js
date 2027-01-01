@@ -33,7 +33,7 @@ function puiCheckPath(asks, agents, workspace, role) {
   // Transcript reads additionally require the agent-to-agent network check.
   if (role !== 'viewer' || source?.kind !== 'pi.sessions.session' || target?.kind !== 'pi.sessions.session' ||
       !isLive(asks.reads, agents.session) || !isLive(asks.reads, workspace)) {
-    throw invalid('args', 'Ask at your session or an ancestor. Only Viewer may target another session.');
+    throw invalid('args', 'Ask at your session or an ancestor. Only Viewer may target another session.', {message: {namespace: "pi.things.page", key: "temporaryPath", params: []}});
   }
 }
 
@@ -56,7 +56,7 @@ async function puiRespondLower(tx, grants, row, agents, person, grant) {
       puiCheckPath(asks, agents, row.workspace, role);
       if (!reaches(asks.roleAt(asks.who(agents), agents.session).role, 'participant')) throw requestNotGiven();
       if (grant.until <= now || grant.until > now + 7 * 86400000) {
-        throw invalid('args', 'Choose a future end within one week.');
+        throw invalid('args', 'Choose a future end within one week.', {message: {namespace: "pi.things.page", key: "temporaryDeadline", params: []}});
       }
       elevationRefusal(asks.reads, agents, grant.until, now);
     },

@@ -1,0 +1,7 @@
+{
+  "$schema": "https://pi.dev/schemas/pi-roam-plugin.schema.json",
+  "name": "pui.translations",
+  "version": "0.1.0",
+  "title": "PUI translations",
+  "description": "Russian for Pi Roam and localized text for PUI plugins and controls."
+}

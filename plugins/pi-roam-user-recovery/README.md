@@ -4,6 +4,8 @@
 
 Recovery works without checking an external sign-in provider. Current owners are excluded, but another owner can remove their ownership first. Only the machine owner is permanently exempt.
 
+Settings, recovery activity and errors follow your Roam language. Before sign-in, the confirmation page uses the browser’s preferred supported language, with English as a fallback. New recovery sign-ins use Roam’s localized browser label and recovery provider title.
+
 ## Restore access
 
 Recovery keeps the person's ID, roles, history and existing sign-ins. If a device was stolen or a link leaked, start with **Secure a compromised account** below.

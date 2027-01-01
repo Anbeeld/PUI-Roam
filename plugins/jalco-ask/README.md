@@ -1,5 +1,8 @@
 # Ask
 
+Forms, request status, permission details and the dialog’s accessible close label follow the language selected in Roam.
+Questions, answer choices and notes keep their original wording.
+
 Agents stop and ask you, and wait for the answer: several questions in one form, a yes or no, a pick, a written answer.
 
 **Add to chat**: select words in a conversation and press Cmd+L (Ctrl+L) to quote them in your next message.

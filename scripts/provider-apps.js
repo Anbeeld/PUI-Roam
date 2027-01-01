@@ -48,7 +48,7 @@ const serve = `serve(PuiProviderApps,({thing},principal,_admitted,self)=>{
   const store=self.get(ThingsStore,{});
   return {
     apps:self.derive([self.registry(AccessHandles),store.requestAccessRevision],([handle])=>{
-      if(!handle?.open) throw new Error("Provider controls unavailable.");
+      if(!handle?.open) throw new ChordError({code: "unavailable", message: "Provider controls unavailable.", details: {message: {namespace: "pi.things.page", key: "providerUnavailable", params: []}}});
       return handle.providerApps(thing);
     }),
     setApps:({apps},ctx)=>store.setProviderApps({thing,apps,caller:callerOfPrincipal(principal)},ctx)
@@ -63,7 +63,7 @@ const write = `setProviderApps:({thing,caller,apps},ctx)=>write(async tx=>{
 },ctx,guarded(caller,ownerCheck,asks=>{
   const provider=asks.reads.things.get({thing});
   if(!provider || kindsNow().interfaceOf(provider.kind)!=="pi.providers.model-provider")
-    throw invalid("args","Choose a model provider.");
+    throw invalid("args","Choose a model provider.", {message: {namespace: "pi.things.page", key: "providerChoose", params: []}});
   for(const app of apps??[]) puiCheckApp(caller,app);
 })),`;
 both("store", "revokeDirectAccess: ({ caller,", write, "revokeDirectAccess:({caller,", write.replace("write(", "write2("));

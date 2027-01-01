@@ -35,9 +35,10 @@ function puiDefaults(c, workspace, required = false) {
     const row = c.projectDefaults.get({workspace:at});
     if (row) return {shared:row.shared, local:at === workspace};
   }
-  if (required) throw new Error("Project defaults are starting. Try again.");
+  if (required) throw new ChordError({code: "unavailable", message: "Project defaults are starting. Try again.", details: {message: {namespace: "pi.things.page", key: "projectStarting", params: []}}});
   return {shared:true, local:false};
 }
+rule('caches', 'import { byEq, byPrefix,', 'import { ChordError, byEq, byPrefix,');
 both('caches','export function openCaches(', 'export '+puiDefaults+'\nexport function openCaches(',
   'function openCaches(', puiDefaults+'\nfunction openCaches(');
 rule('line-infos','import { OpensWith }', 'import { puiDefaults } from "./caches.js";\nimport { OpensWith }');
@@ -83,7 +84,7 @@ function setter(write) {
     const root=workspace===world.pi;
     if(caller.kind==="agent" || (caller.kind==="server" && !root) || (root && shared===null) ||
        (!root && asks.reads.workspaces.get({workspace})?.kind!=="pi.coding.project"))
-      throw forbidden("Only people with Admin can set project defaults on Global or a project.");
+      throw forbidden("Only people with Admin can set project defaults on Global or a project.", {message: {namespace: "pi.things.page", key: "projectAdmins", params: []}});
   })),`;
 }
 both('store','setDefaults: ({ caller,',setter('write')+'setDefaults: ({ caller,',
@@ -113,9 +114,9 @@ function puiProjectAccess(asks, made) {
   const policy = !puiDefaults(asks.reads,at,true).shared;
   const closed = made.input.private ?? policy;
   if (closed !== policy && (agent || person) && (human !== "admin" || acting !== "admin"))
-    throw forbidden("Only an Admin can override Project defaults. Omit private to follow the setting.");
+    throw forbidden("Only an Admin can override Project defaults. Omit private to follow the setting.", {message: {namespace: "pi.things.page", key: "projectOverride", params: []}});
   if (closed && agent && (!["editor","admin"].includes(human) || !["editor","admin"].includes(acting)))
-    throw forbidden("Private project creation requires a verified Editor or Admin. Ask for a fresh instruction.");
+    throw forbidden("Private project creation requires a verified Editor or Admin. Ask for a fresh instruction.", {message: {namespace: "pi.things.page", key: "projectVerified", params: []}});
   return { private:closed, puiEditor:closed && agent && human==="editor" ? person : undefined };
 }
 rule('make','import { pluginOfName }','import { puiDefaults } from "./caches.js";\nimport { pluginOfName }');
@@ -130,7 +131,7 @@ function privateRefusal(asks,made){
   if(made.kind==="pi.coding.project"){
     const expected=puiProjectAccess(asks,made);
     if(made.private!==expected.private || made.puiEditor!==expected.puiEditor)
-      throw forbidden("Project access changed. Check the current defaults and try again.");
+      throw forbidden("Project access changed. Check the current defaults and try again.", {message: {namespace: "pi.things.page", key: "projectChanged", params: []}});
     return;
   }`;
 both('make','function privateRefusal(asks, made) {',refusal,

@@ -1,11 +1,11 @@
 // What an agent asks, wherever it shows: its card in the chat, its full form in a dialog, and the same form in the Inbox
 // (`RequestCard`, `RequestSheet`). The form in it is the asking plugin's; Pi Roam's plain question has one here.
-import { checkValue, NO_TIME, Question, type RequestView, type Static } from "@earendil-works/pi-roam/v1";
-import { type RequestCard, type RequestFormProps, type RequestSheet, useMessages, useMessageText, useNames, useRequest, useSheet, useWorkspace } from "@earendil-works/pi-roam/v1/web";
+import { checkValue, NO_TIME, Question, type RequestView, type Static, thingsMessages } from "@earendil-works/pi-roam/v1";
+import { CloseIcon, type RequestCard, type RequestFormProps, type RequestSheet, useMessages, useMessageText, useNames, useRequest, useSheet, useWorkspace } from "@earendil-works/pi-roam/v1/web";
 import { AskElevation, AskRole, ElevationAnswer } from "@earendil-works/pi-roam/v1/web/kit";
 import { type ComponentProps, type ReactElement, type ReactNode, useId, useLayoutEffect, useRef, useState, useSyncExternalStore } from "react";
 import { createPortal } from "react-dom";
-import { Confirm } from "./contract.ts";
+import { Confirm, Questions } from "./contract.ts";
 import { useDockSlot } from "./dock.tsx";
 import { goDown } from "./docked.tsx";
 import styles from "./docked.module.css";
@@ -45,6 +45,19 @@ function statusOf({ view, shown, canAnswer }: State): Status {
 
 /** Where it was asked, without the root every place is below. */
 const placeOf = (view: RequestView) => view.place.replace(/^Root › /, "");
+
+// Only agent-only request types guarantee that the projected label isn't a person's literal name.
+// Match PUI's additional types by ID so the plugin can also load with the stock web kit.
+const agentRequests = new Set<string>([
+	Questions.name, Confirm.name, AskRole.name, AskElevation.name,
+	"pi.things.elevation-viewer", "pi.things.elevation-participant", "pi.things.elevation-editor",
+]);
+function askerLabel({ type, asker }: RequestView, agent: string) {
+	if (!agentRequests.has(type)) return asker;
+	if (asker === "Agent") return agent;
+	const suffix = "'s agent";
+	return asker.endsWith(suffix) ? `${agent} (${asker.slice(0, -suffix.length)})` : asker;
+}
 
 function StatusBadge({ status }: { readonly status: Status }) {
 	const { t } = useMessages(messages);
@@ -88,6 +101,7 @@ export function AskRequestCard({ request, at }: ComponentProps<typeof RequestCar
 				<Form docks={{ label, title: view ? state.renderDescription(view) : label }} onOpen={open} state={state} />
 				<Dialog onOpenChange={(next: boolean) => next || sheet.close()} open={sheet.isOpen("request")}>
 					<DialogContent
+						showCloseButton={false}
 						className="max-h-[calc(100dvh-2rem)] gap-4 overflow-y-auto font-sans sm:max-w-xl"
 						onOpenAutoFocus={(event: Event) => {
 							event.preventDefault();
@@ -96,10 +110,13 @@ export function AskRequestCard({ request, at }: ComponentProps<typeof RequestCar
 						}}
 					>
 						<DialogHeader>
-							<DialogDescription className="pr-8 text-xs">{[label, view?.asker].filter(Boolean).join(" · ")}</DialogDescription>
+							<DialogDescription className="pr-8 text-xs">{[label, view && askerLabel(view, text(thingsMessages.message("textAgent")))].filter(Boolean).join(" · ")}</DialogDescription>
 							{view ? <Summary state={state} title={(words) => <DialogTitle className={TITLE}>{words}</DialogTitle>} view={view} /> : <DialogTitle>{label}</DialogTitle>}
 						</DialogHeader>
 						<Form state={state} />
+						<Button aria-label={text(thingsMessages.message("close"))} className="absolute top-2 right-2" size="icon-sm" variant="ghost" onClick={() => sheet.close()}>
+							<CloseIcon />
+						</Button>
 					</DialogContent>
 				</Dialog>
 			</div>
@@ -112,6 +129,7 @@ const TITLE = "text-base leading-snug font-medium text-pretty wrap-anywhere";
 /** The full request, in the Inbox and on Command's board: its words, how it stands, its form. */
 export function AskRequestSheet({ state, requester, navigation }: ComponentProps<typeof RequestSheet>) {
 	const { t } = useMessages(messages);
+	const text = useMessageText();
 	const { shown } = state;
 	const status = statusOf(state);
 	return (
@@ -121,7 +139,7 @@ export function AskRequestSheet({ state, requester, navigation }: ComponentProps
 					state.failed || state.unavailable ? <p className="text-muted-foreground">{t("gone")}</p> : <Spinner className="size-4 text-muted-foreground" />
 				) : (
 					<header className="flex flex-col gap-3">
-						<div data-guest-of="ask">{requester ?? <span className="text-xs text-muted-foreground">{shown.asker}</span>}</div>
+						<div data-guest-of="ask">{requester ?? <span className="text-xs text-muted-foreground">{askerLabel(shown, text(thingsMessages.message("textAgent")))}</span>}</div>
 						<Summary state={state} title={(words) => <h2 className={TITLE}>{words}</h2>} view={shown} />
 						{status === "open" ? null : <div><StatusBadge status={status} /></div>}
 						{navigation ? <div data-guest-of="ask">{navigation}</div> : null}
@@ -149,14 +167,15 @@ function Summary({ state, view, title }: { readonly state: State; readonly view:
 /** An access asked for: who would get it. The session's agent only by the name the reader may see. */
 function Access({ view }: { readonly view: RequestView }) {
 	const { t } = useMessages(messages);
-	const hidden = view.asker === "Agent";
+	const text = useMessageText();
+	const beneficiary = view.asker === "Agent" ? t("hiddenAgent") : askerLabel(view, text(thingsMessages.message("textAgent")));
 	const elevation = view.type === AskElevation.name;
 	const resolved = view.outcome?.kind === "resolved" ? view.outcome : undefined;
 	const by = view.answers?.find(({ answer }) => answer !== null)?.name ?? "";
 	return (
 		<>
 			<p className="wrap-anywhere" data-role-request-beneficiary="">
-				{elevation ? t("asksAdmin", hidden ? t("hiddenAgent") : view.asker, placeOf(view)) : t("roleFor", hidden ? t("hiddenAgent") : view.asker)}
+				{elevation ? t("asksAdmin", beneficiary, placeOf(view)) : t("roleFor", beneficiary)}
 			</p>
 			{view.outcome === null ? <p className="text-xs text-muted-foreground">{t("whoAnswers")}</p> : null}
 			{resolved && elevation && checkValue(ElevationAnswer, resolved.result) === undefined ? <Granted by={by} grant={resolved.result as Static<typeof ElevationAnswer>} role="admin" /> : null}
@@ -169,13 +188,15 @@ const INFO = ["info"] as const;
 
 /** What was given, and where: the server tells only those who may see it. */
 function Granted({ grant, role, by }: { readonly grant: { readonly workspace: Static<typeof AskRole.answer>["workspace"]; readonly until?: number }; readonly role: string; readonly by: string }) {
-	const { t } = useMessages(messages);
+	const { t, locale } = useMessages(messages);
+	const text = useMessageText();
 	const names = useNames();
 	const hold = useWorkspace(grant.workspace, INFO);
 	const info = hold.kind === "ready" ? hold.held.data.info : undefined;
 	const place = info?.present ? names.place(info.kind, info.name) : "";
-	const until = grant.until === undefined ? undefined : grant.until === NO_TIME ? t("untilTakenBack") : t("until", new Date(grant.until).toLocaleString());
-	return <p className="text-muted-foreground">{t("granted", role[0]!.toUpperCase() + role.slice(1), [place, until].filter(Boolean).join(", "), by)}</p>;
+	const until = grant.until === undefined ? undefined : grant.until === NO_TIME ? t("untilTakenBack") : t("until", new Date(grant.until).toLocaleString(locale));
+	const roleName = text({ namespace: "pi.things.page", key: "role" + role[0]!.toUpperCase() + role.slice(1), params: [] });
+	return <p className="text-muted-foreground">{t("granted", roleName, [place, until].filter(Boolean).join(", "), by)}</p>;
 }
 
 /** Who settled it and how, where the request's own decision line doesn't say. */

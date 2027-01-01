@@ -1,5 +1,5 @@
 import { CopyButton, Input, Stack } from "@earendil-works/elanor-react";
-import { compareNames, defineFacet, formatTime, isLoopback, type PersonId, type PiPersonRow, Translations } from "@earendil-works/pi-roam/v1";
+import { compareNames, defineFacet, isLoopback, type PersonId, type PiPersonRow, Translations } from "@earendil-works/pi-roam/v1";
 import { PeopleSignIns } from "@earendil-works/pi-roam/v1/sign-in";
 import {
   ActionRow, ErrorLine, type Held, LinkIcon, NotAvailable, PersonIcon, PiSettings, RowHeading, RowList,
@@ -9,35 +9,7 @@ import { useAllPeople, useDialog } from "@earendil-works/pi-roam/v1/web/kit";
 import { QrCode } from "@earendil-works/pi-roam/v1/web/things";
 import { useEffect, useState } from "react";
 import { Recovery, recoveryPlugin } from "./contract.ts";
-
-const clock = { hour: "numeric", minute: "2-digit" } as const;
-const messages = recoveryPlugin.messages({
-  en: {
-    title: "Account recovery",
-    recovery: "Account recovery",
-    help: "Choose a non-owner to restore access. Verify their identity privately before sharing a link.",
-    search: "Search by name or person ID",
-    empty: "No matching people.",
-    loading: "Loading…",
-    count: (n: number) => n === 1 ? "1 active sign-in" : `${n} active sign-ins`,
-    until: (time: number) => `Link expires at ${formatTime(time, clock)}`,
-    warning: "Anyone with this link can sign in as this person once within 10 minutes. Existing sign-ins stay active.",
-    generate: "Generate link",
-    replace: "Replace link",
-    revoke: "Revoke link",
-    replaceNote: "Replacing this link immediately invalidates the previous one.",
-    copy: "Copy link",
-    link: "Recovery link",
-    qr: "Scan to recover this account",
-    once: "Copy this link before closing. You won’t be able to view it again.",
-    local: "This link works only on this machine. Configure a public address for use on other devices.",
-    activity: "Recent recovery activity",
-    noActivity: "No recovery activity yet.",
-    event: (action: string, when: number) => `${action} · ${formatTime(when, { ...clock, day: "numeric", month: "short" })}`,
-    participants: (who: string, by: string) => `For ${who} · Issued by ${by}`,
-    revokedBy: (name: string) => ` · Revoked by ${name}`,
-  },
-});
+import { messages } from "./messages.ts";
 
 export default defineFacet((_host, self) => {
   self.contribute(Translations, messages.translations);
@@ -162,7 +134,9 @@ function Manage({ held, person, name, pending, onClose }: {
             <Stack gap="small" align="stretch">
               <RowNote>{t("once")}</RowNote>
               <Input aria-label={t("link")} data-recovery-url="" readOnly value={made.url} />
-              <CopyButton value={made.url}>{t("copy")}</CopyButton>
+              <CopyButton value={made.url} copiedLabel={t("copied")} errorLabel={t("copyError")}>
+                {t("copy")}
+              </CopyButton>
               {isLoopback(new URL(made.url)) ? <RowNote>{t("local")}</RowNote> : <QrCode label={t("qr")} text={made.url} />}
             </Stack>
           )}

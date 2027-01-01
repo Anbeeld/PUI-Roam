@@ -1,13 +1,14 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { BACKGROUND_CONTEXT, uuidv7 } from "@earendil-works/pi-roam/v1";
+import { BACKGROUND_CONTEXT, createLanguage, hostLanguage, uuidv7 } from "@earendil-works/pi-roam/v1";
 import { SessionWorkspace } from "@earendil-works/pi-roam/v1/sessions";
 import { CodingRailActions, type RailAction, type RailRow } from "@earendil-works/pi-roam/v1/web/coding";
 import web from "../web.ts";
 
 test("Copy ID uses the selected session row and reports clipboard failures", async t => {
   const actions: RailAction[] = [];
-  web.setup({} as never, {
+  const host = {} as never;
+  web.setup(host, {
     contribute(key: unknown, entries: RailAction[]) {
       if (key === CodingRailActions) actions.push(...entries);
     },
@@ -36,6 +37,12 @@ test("Copy ID uses the selected session row and reports clipboard failures", asy
   t.mock.timers.tick(250);
   assert.match(region.textContent, /session ID copied/i);
 
+  hostLanguage(host).set(createLanguage("ru", { own: new Map(), catalogs: new Map(), locales: ["ru"] }, assert.fail));
+  await copy.run(session, BACKGROUND_CONTEXT, {} as never);
+  t.mock.timers.tick(250);
+  assert.match(region.textContent, /Идентификатор сессии скопирован/);
   clipboard.writeText = async () => { throw new Error("Denied"); };
+  await assert.rejects(copy.run(session, BACKGROUND_CONTEXT, {} as never), /Не удалось скопировать/);
+  hostLanguage(host).set(createLanguage("en", { own: new Map(), catalogs: new Map(), locales: ["en"] }, assert.fail));
   await assert.rejects(copy.run(session, BACKGROUND_CONTEXT, {} as never), /could not copy/i);
 });

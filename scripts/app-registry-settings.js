@@ -2,7 +2,7 @@
 // against the applied server catalog, including requests from stale pages.
 import { join } from 'node:path';
 
-const reject = 'throw invalid("args","Choose an app registered on this Pi.");';
+const reject = 'throw invalid("args","Choose an app registered on this Pi.", {message: {namespace: "pi.things.page", key: "registeredApp", params: []}});';
 function before(from, check) {
   return { from, to: check + '\n' + from, count: 1 };
 }

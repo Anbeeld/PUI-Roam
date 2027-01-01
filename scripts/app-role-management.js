@@ -52,9 +52,9 @@ before('me', 'me: MeValue', 'blockedApps:arr(str()),', 'me:MeValue', 'blockedApp
 // Recheck ownership and all structural conditions in the commit, as for
 // AllPeople. A missing plugin must never prevent clearing an old assignment.
 function puiCheckApp(caller, app) {
-  if (caller.kind !== 'person') throw forbidden('Only owners can manage apps.');
+  if (caller.kind !== 'person') throw forbidden('Only owners can manage apps.', {message: {namespace: "pi.things.page", key: "manageApps", params: []}});
   if (['pi.home.app', 'pi.chrome.plugins', 'pi.onboarding.app'].includes(app))
-    throw invalid('args', 'This system app is always available.');
+    throw invalid('args', 'This system app is always available.', {message: {namespace: "pi.things.page", key: "systemApp", params: []}});
 }
 before('store', 'function madeOf(', puiCheckApp + '\n');
 const setters = `setAppRole:({person,caller,app,role},ctx)=>{
@@ -65,7 +65,7 @@ const setters = `setAppRole:({person,caller,app,role},ctx)=>{
       ctx,guarded(caller,ownerCheck,asks=>{
         puiCheckApp(caller,app);
         const target=asks.reads.persons.get({person});
-        if(!target || target.owner===1) throw invalid("args","Choose a person who is not an owner.");
+        if(!target || target.owner===1) throw invalid("args","Choose a person who is not an owner.", {message: {namespace: "pi.things.page", key: "nonOwner", params: []}});
       }));
   },
   setAppKind:({kind,caller,app},ctx)=>write(async tx=>{
@@ -76,7 +76,7 @@ const setters = `setAppRole:({person,caller,app,role},ctx)=>{
     puiCheckApp(caller,app);
     if(["pi.things.pi","pi.coding.project","pi.sessions.session"].includes(kind)
         || (app!==null && !workspaceKinds.value.has(kind)))
-      throw invalid("args","Choose a custom workspace kind.");
+      throw invalid("args","Choose a custom workspace kind.", {message: {namespace: "pi.things.page", key: "customKind", params: []}});
   })),`;
 before('store', 'revokeDirectAccess: ({ caller,', setters,
   'revokeDirectAccess:({caller,', setters.replaceAll('write(', 'write2('));
@@ -97,8 +97,10 @@ const access = `appKinds:()=>[...caches.appKinds.rows()],
     return this.appRoles(person).filter(row=>row.role==="none").map(row=>row.app);
   },`;
 before('store', 'mayRespondToRequest:', access);
+rule('me-object', 'import { constant, forbidden }', 'import { ChordError, constant, forbidden }');
+rule('list-objects', 'import { AllPeople,', 'import { ChordError, AllPeople,');
 const read = (member, store = 'store') => `self.derive([self.registry(AccessHandles),${store}.requestAccessRevision],
-    ([handle])=>{if(!handle?.open)throw new Error("App roles are unavailable.");return handle.${member}})`;
+    ([handle])=>{if(!handle?.open)throw new ChordError({code: "unavailable", message: "App roles are unavailable.", details: {message: {namespace: "pi.things.page", key: "rolesUnavailable", params: []}}});return handle.${member}})`;
 const serve = `appRoles:${read('appRoles(person)')},appKinds:${read('appKinds()')},
   setAppRole:({app,role},ctx)=>store.setAppRole({person,app,role,caller:callerOfPrincipal(principal)},ctx),
   setAppKind:({kind,app},ctx)=>store.setAppKind({kind,app,caller:callerOfPrincipal(principal)},ctx),`;

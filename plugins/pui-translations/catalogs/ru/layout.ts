@@ -1,0 +1,35 @@
+import { formatNumber, type MessagesOf, type Translation } from "@earendil-works/pi-roam/v1";
+import type { messages } from "@earendil-works/pi-roam/v1/web/layout";
+
+export const catalog = {
+	namespace: "pi.layout",
+	locale: "ru",
+	messages: {
+		resize: "Изменить размер",
+		close: (pane: string) => `Закрыть «${pane}»`,
+		closeTab: "Закрыть",
+		closeOthers: "Закрыть остальные",
+		closeRight: "Закрыть вкладки справа",
+		closeAll: "Закрыть все",
+		openTabs: (count: number) => `Вкладки · ${formatNumber(count)}`,
+		unseen: "Новое",
+		tabs: "Вкладки",
+		groupMenu: "Действия со вкладками",
+		focusLeft: "Перейти к панели слева",
+		focusRight: "Перейти к панели справа",
+		focusUp: "Перейти к панели сверху",
+		focusDown: "Перейти к панели снизу",
+		moveLeft: "Переместить панель влево",
+		moveRight: "Переместить панель вправо",
+		moveUp: "Переместить панель вверх",
+		moveDown: "Переместить панель вниз",
+		splitRight: "Разделить панель: новая справа",
+		splitDown: "Разделить панель: новая снизу",
+		closePane: "Закрыть панель",
+		zoomPane: "Развернуть панель",
+		previousTab: "Предыдущая вкладка",
+		nextTab: "Следующая вкладка",
+		goToTab: "Перейти на вкладку…",
+		selectAll: "Выбрать всё",
+	} satisfies Partial<MessagesOf<typeof messages>>,
+} satisfies Translation;

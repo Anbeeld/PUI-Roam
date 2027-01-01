@@ -53,7 +53,9 @@ export default defineFacet((_host, self) => {
 });
 ```
 
-In the same plugin’s web facet, keep the title, icon, component and any [dictionary](app-messages-patch.md) in your existing `appView` registration. Its `id` must be the same `plugin("test.studio").app("app")` value. Declare each app once per facet. Duplicate server declarations invalidate that ID.
+In the same plugin’s web facet, keep the title, icon and component in your existing `appView` registration. Its `id` must be the same `plugin("test.studio").app("app")` value. Declare each app once per facet. Duplicate server declarations invalidate that ID.
+
+If you also supply a `dictionary`, [group its messages by locale](app-messages-patch.md#upgrading-to-v103) when upgrading to v1.0.3.
 
 The [server registry](../scripts/app-registry.js) accepts IDs up to 256 characters long. The part before the final dot must match the plugin’s manifest name. The final segment must start with a lowercase ASCII letter and contain only lowercase ASCII letters, digits and single hyphens between words. For example, `test.studio.photo-editor` is valid for `test.studio`.
 

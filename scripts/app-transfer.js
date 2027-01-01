@@ -51,7 +51,7 @@ before('contract.server.d.ts','readonly moveWorkspace: import(',
 const forward = methodNames.map(name=>`${name}:(input,ctx)=>{
     const who=ctx.principal;
     if(who?.kind!=="person" || !who.signIn || caller.kind!=="person" || caller.person!==who.person)
-      throw forbidden("App transfers require a signed-in person.");
+      throw forbidden("App transfers require a signed-in person.", {message: {namespace: "pi.things.page", key: "transferSignIn", params: []}});
     return store.${name}({...input,parent:workspace,caller,page:ctx.incarnation},ctx);
   },`).join('\n');
 before('workspace-object','moveWorkspace: ({ workspace: below, to }',forward);
@@ -75,8 +75,8 @@ function transferService({ store, access, write, forbidden, invalid, tickCheck, 
   const session = 'pi.sessions.session';
   const project = 'pi.coding.project';
   const pending = new Map();
-  const denied = () => { throw forbidden('This app transfer is not available.'); };
-  const stale = () => { throw invalid('args','The transfer changed. Review access again.'); };
+  const denied = () => { throw forbidden('This app transfer is not available.', {message: {namespace: "pi.things.page", key: "transferUnavailable", params: []}}); };
+  const stale = () => { throw invalid('args','The transfer changed. Review access again.', {message: {namespace: "pi.things.page", key: "transferStale", params: []}}); };
 
   function eligible(rules, who, {parent,caller}, line) {
     if (!line || line.parent !== parent || (line.kind !== session && line.kind !== project)) return false;
@@ -87,7 +87,7 @@ function transferService({ store, access, write, forbidden, invalid, tickCheck, 
     const {parent, caller} = input;
     if (caller.kind !== 'person' || !tickCheck(parent,'move',caller).allowed(rules)) denied();
     if (!ids.length || ids.length > 1000 || new Set(ids).size !== ids.length)
-      throw invalid('args','Select between one and 1,000 distinct items.');
+      throw invalid('args','Select between one and 1,000 distinct items.', {message: {namespace: "pi.things.page", key: "transferSelection", params: []}});
     const who = rules.who(caller);
     if (!rules.puiBoundary(who,rules.puiOwner(parent))) denied();
     const lines = ids.map(workspace => rules.reads.workspaces.get({workspace}));

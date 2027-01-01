@@ -1,13 +1,13 @@
 import { defineFacet, Translations } from "@earendil-works/pi-roam/v1";
-import { componentOf, Components, plugin, useAction, useHeld } from "@earendil-works/pi-roam/v1/web";
+import { componentOf, Components, plugin, useAction, useHeld, useMessages } from "@earendil-works/pi-roam/v1/web";
 import { composerPart, type ComposerProps, type SessionComposerProps, type TextSourceProps } from "@earendil-works/pi-roam/v1/web/transcript";
 import { createElement, useEffect } from "react";
 import { GoalStatus } from "./contract.ts";
 import { GoalStrip } from "./goal-strip.tsx";
 import { goalSuggestions } from "./suggestions.ts";
 import { goalsPlugin } from "./plugin.ts";
+import { messages } from "./messages.ts";
 
-const messages = goalsPlugin.messages({ en: { title: "Goals" } });
 const strip = plugin("pui.goals").component<Props>("strip-v1");
 type Props = Pick<SessionComposerProps, "session" | "conversation"> & Pick<ComposerProps, "send">;
 const CURRENT = ["current"] as const;
@@ -25,9 +25,10 @@ function ComposerGoal({ session, conversation, send }: Props) {
 }
 
 function GoalSource({ query, report }: TextSourceProps) {
+  const { t } = useMessages(messages);
   useEffect(() => {
-    report({ query, items: goalSuggestions(query), done: true });
-  }, [query, report]);
+    report({ query, items: goalSuggestions(query, t), done: true });
+  }, [query, report, t]);
   return null;
 }
 

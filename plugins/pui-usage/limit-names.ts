@@ -3,6 +3,13 @@ import type { LimitWindow } from "./contract.ts";
 
 const WEEK = 7 * 24;
 
+export function shortLimit(window: LimitWindow): string {
+	const { hours, model } = window;
+	if (hours === undefined) return limitName(window);
+	const span = hours % 24 === 0 ? `${hours / 24}d` : hours % 1 === 0 ? `${hours}h` : `${Math.round(hours * 60)}m`;
+	return model === undefined ? span : `${span} ${model}`;
+}
+
 /** "5-hour", "Weekly", "Weekly Opus"; a length the provider didn't say is never guessed. */
 export function limitName({ id, hours, model }: LimitWindow): string {
 	const span = hours === undefined ? (id === "secondary" ? "Second limit" : "Main limit") : spanName(hours);

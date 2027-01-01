@@ -1,5 +1,13 @@
 # Changelog
 
+## v1.0.3
+
+- **[Russian interface](README.md#choose-your-language).** Select **русский** in your language preferences or let Roam follow your browser. The Russian catalogs are adapted from [d0nperinion’s translation](plugins/pui-translations/UPSTREAM.md).
+- PUI controls now follow your language across all nine supported locales, including approval cards, project settings, goal controls, questions, account recovery and usage limits. The Plugins page also shows translated titles and descriptions for all 12 managed plugins.
+- **[App-specific messages](docs/app-messages-patch.md)** now follow your Roam language preference. Changing languages updates open apps immediately. Where an app has no matching translation, you see Roam's usual wording.
+- **Breaking change for app authors.** In `appView.dictionary`, [group messages by locale](docs/app-messages-patch.md#upgrading-to-v103) inside each namespace. Apps without a dictionary need no changes.
+- A failing app formatter no longer skips a working Roam translation in your language. The shared text editor now uses the app's label for an agent cursor when the session name is hidden.
+
 ## v1.0.2
 
 - **Apps now have their own layer.** Apps sit between Global and individual projects and sessions. Each app can have its own sidebar, roles and model provider access. For example, someone can be an Admin in Coding while remaining an Editor globally.

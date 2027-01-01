@@ -5,6 +5,7 @@ const patch = (file, ...rules) => ({ rel: join('plugins', file), rules });
 
 // Project creation is a parent workspace policy, independent of the Session defaults thing.
 const defaults = `function ProjectDefaults({ workspace }: { workspace: WorkspaceId }) {
+	const { t } = useMessages(page);
 	const [open, setOpen] = useState(false);
 	const held = useWorkspace(workspace, ["info", "projectDefaults"] as const);
 	const ready = held.kind === "ready" ? held.held : undefined;
@@ -20,7 +21,7 @@ const defaults = `function ProjectDefaults({ workspace }: { workspace: Workspace
 			<FoldRow
 				data={{ "data-pui-project-defaults": "" }}
 				Icon={FolderIcon}
-				label="Project defaults"
+				label={t("projectDefaults")}
 				count={undefined}
 				open={open}
 				onToggle={() => setOpen(!open)}
@@ -29,8 +30,8 @@ const defaults = `function ProjectDefaults({ workspace }: { workspace: Workspace
 				<>
 					<SwitchRow
 						data={{ "data-pui-project-shared": "" }}
-						label="Shared with people here"
-						description={child && !policy.local ? "New projects follow the parent setting." : "Applies to new projects only."}
+						label={t("projectSharing")}
+						description={t(child && !policy.local ? "projectFollowsParent" : "projectNewOnly")}
 						checked={policy.shared}
 						disabled={action.pending}
 						onChange={write ? save : undefined}
@@ -38,7 +39,7 @@ const defaults = `function ProjectDefaults({ workspace }: { workspace: Workspace
 					{child && policy.local && write ? (
 						<ActionRow
 							data={{ "data-pui-project-reset": "" }}
-							label="Use parent setting"
+							label={t("projectUseParent")}
 							disabled={action.pending}
 							onChoose={() => save(null)}
 						/>
@@ -51,6 +52,19 @@ const defaults = `function ProjectDefaults({ workspace }: { workspace: Workspace
 }`;
 
 export const projectWebTargets = [
+  patch('things/page-messages.ts',
+    once('requestRoleBeneficiaryHidden:', `projectDefaults: "Project defaults",
+      projectSharing: "Shared with people here",
+      projectFollowsParent: "New projects follow the parent setting.",
+      projectNewOnly: "Applies to new projects only.",
+      projectUseParent: "Use parent setting",
+      requestRoleBeneficiaryHidden:`)),
+  patch('coding/messages.ts',
+    once('projectView: "Project",', `projectView: "Project",
+    projectUnavailable: "Project defaults unavailable.",
+    projectPrivate: "Private",
+    projectPrivateHint: "Only you, admins and people you add can see a private project.",
+    projectPrivatePolicy: "Set by Project defaults.",`)),
   patch('things/workspace-settings.tsx',
     once('groupRows,\n', 'FolderIcon,\n\tgroupRows,\n'),
     once('order="name"', 'order="name"\n\t\t\t\tprojectDefaults={pi || info.kind === "pi.coding.project"}'),
@@ -78,15 +92,15 @@ export const projectWebTargets = [
 	const priv = sharing?.canEdit ? override : undefined;`),
     once('nearest.kind === "loading" || held.kind === "loading"', 'nearest.kind === "loading" || held.kind === "loading" || policy.kind === "loading"'),
     once(': location === null', `: policy.kind !== "ready"
-						? { kind: "missing", line: policy.kind === "failed" ? policy.error : policy.why ?? "Project defaults unavailable." }
+						? { kind: "missing", line: policy.kind === "failed" ? policy.error : policy.why ?? t("projectUnavailable") }
 					: location === null`),
     once('...(priv ? { private: true } : {})', '...(priv === undefined ? {} : { private: priv })'),
     once('[nearest, held.kind, location, shownModel, priv, t]', '[nearest, held.kind, location, shownModel, priv, policy, t]'),
     once('<PrivateChoice checked={priv} onChange={setPrivate} />', `{sharing ? (
 					<CheckRow
 						data={{ "data-things-private-choice": "" }}
-						label="Private"
-						description={sharing.canEdit ? "Only you, admins and people you add can see a private project." : "Set by Project defaults."}
+						label={t("projectPrivate")}
+						description={t(sharing.canEdit ? "projectPrivateHint" : "projectPrivatePolicy")}
 						checked={priv ?? !sharing.shared}
 						onChange={sharing.canEdit ? setPrivate : undefined}
 					/>

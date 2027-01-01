@@ -33,6 +33,7 @@ const hook = registerHooks({
 const { BACKGROUND_CONTEXT: ctx, Workspace, Request, RequestInbox, SessionRequestWrites, withTicks } =
   await import('@earendil-works/pi-roam/v1');
 const { AskElevation, PuiElevations } = await import('@earendil-works/pi-roam/v1/worker');
+const { AskRole } = await import('@earendil-works/pi-roam/v1/web/kit');
 const { Things } = await import('@earendil-works/pi-roam/v1/server');
 const { TEST_MODEL_PROVIDER, testServer, owner, person } = await import('@earendil-works/pi-roam/v1/testing');
 const { PersonRoles } = await import('../node_modules/@earendil-works/pi-roam/dist/src/things/lists.js');
@@ -172,7 +173,7 @@ test('resolved elevation cards offer exact revocation even with a redacted Admin
   const calls = [];
   const modules = {
     '@earendil-works/pi-roam/v1': { Request, NO_TIME: 0, epochNow: () => 100 },
-    '@earendil-works/pi-roam/v1/web/kit': { PuiElevations, AskElevation },
+    '@earendil-works/pi-roam/v1/web/kit': { PuiElevations, AskElevation, AskRole },
     '@earendil-works/pi-roam/v1/web': {
       useMessages: () => ({ t: key => key }),
       useHeld: (type, args) => {
@@ -196,7 +197,7 @@ test('resolved elevation cards offer exact revocation even with a redacted Admin
   }
   const draw = shown => buttons(mod.exports.RequestSheetView({ state: { shown, renderDescription() {}, renderForm() {} } }));
   for (const { name: type } of [AskElevation, PuiElevations.editor]) {
-    const shown = { request: type, type, place: 'Workspace', youAnswered: true, available: true, outcome: { kind: 'resolved' } };
+    const shown = { request: type, type, asker: 'Agent', place: 'Workspace', youAnswered: true, available: true, outcome: { kind: 'resolved' } };
     for (const change of [{ type: 'other' }, { youAnswered: false }, { youDeclined: true }, { outcome: null },
       { yourAnswer: { until: 50 } }])
       assert.deepEqual(draw({ ...shown, ...change }), []);

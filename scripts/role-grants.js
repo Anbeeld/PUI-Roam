@@ -44,12 +44,12 @@ async function puiPutLower(t, tx, args) {
   const grantedAt = epochNow();
   if (party.kind !== 'agent' || by.kind !== 'person' || !ranks.includes(role) ||
       !Number.isSafeInteger(until) || until <= grantedAt || until > grantedAt + 604800000)
-    throw invalid('args', 'Expected an agent grant for up to one week.');
+    throw invalid('args', 'Expected an agent grant for up to one week.', {message: {namespace: "pi.things.page", key: "temporaryWeek", params: []}});
   const key = { at, partyKey: partyKey(party) };
   const prior = await tx.get(t.lower, key);
   if (await tx.get(t.elevations, key) || (await tx.get(t.roles, key))?.role === 'none' ||
       (prior && ranks.indexOf(prior.role) > ranks.indexOf(role)))
-    throw invalid('args', 'Cannot replace another grant or an explicit access denial.');
+    throw invalid('args', 'Cannot replace another grant or an explicit access denial.', {message: {namespace: "pi.things.page", key: "temporaryConflict", params: []}});
   await closeOutside(tx, t, party.session, at);
   tx.put(t.lower, { ...args, ...key, grantedAt });
 }

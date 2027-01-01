@@ -8,10 +8,10 @@ import {
 } from "@earendil-works/pi-roam/v1/server";
 import { SIGN_IN_PREFIX, SignInProviders, SignIns } from "@earendil-works/pi-roam/v1/server/sign-in";
 import { Activity, Generated, Overview, Pending, Recovery, recoveryPlugin } from "./contract.ts";
+import { messages } from "./messages.ts";
 import { confirmation } from "./confirmation.ts";
 
 const PROVIDER = "pi-roam-user-recovery";
-const messages = recoveryPlugin.messages({ en: { recovery: "Account recovery" } });
 const ActivityLog = recoveryPlugin.document("activity", {
   version: 1,
   schema: obj({ events: arr(Activity) }),
@@ -43,11 +43,11 @@ type Link = {
 export function linkOrigin(origin: string, hosts: ReadonlySet<string>, hosted?: string) {
   const page = URL.canParse(origin) ? new URL(origin) : undefined;
   if (!page || page.origin !== origin || !["https:", "http:"].includes(page.protocol))
-    throw invalid("args", "Invalid recovery origin.");
+    throw invalid("args", messages("invalidOrigin"), { message: messages.message("invalidOrigin") });
   if (page.protocol === "https:" && hosts.has(page.host)) return page.origin;
   if (hosted) return hosted;
   if (isLoopback(page)) return page.origin;
-  throw invalid("args", "Set a public address or open this Pi locally to generate links.");
+  throw invalid("args", messages("publicAddress"), { message: messages.message("publicAddress") });
 }
 
 const access = (person: PersonId) => ({ callerKey: callerKey({ kind: "person", person, name: "" }) });
@@ -92,7 +92,7 @@ export default defineFacet((host) => {
       overview: self.derive([pending, audit], ([pending, log]) => ({ pending, activity: log.events })),
       generate: async ({ issuer, person, origin }, ctx) => {
         const life = lifetime;
-        if (!life || issuer === person || !await people.named({ person }, ctx)) throw forbidden("Unavailable account.");
+        if (!life || issuer === person || !await people.named({ person }, ctx)) throw forbidden(messages("accountUnavailable"), { message: messages.message("accountUnavailable") });
         const owner = await runtime.value.host.get(OwnerAccess, access(issuer), life);
         const target = await runtime.value.host.get(OwnerAccess, access(person), life).catch((error) => {
           owner.release();
@@ -138,14 +138,14 @@ export default defineFacet((host) => {
               if (!closed && !life.abortSignal?.aborted) return end("invalidated");
             });
           }
-          if (!await people.named({ person }, ctx) || !link.eligible()) throw forbidden("Unavailable account.");
+          if (!await people.named({ person }, ctx) || !link.eligible()) throw forbidden(messages("accountUnavailable"), { message: messages.message("accountUnavailable") });
           const prior = links.get(person);
           prior?.close();
           links.set(person, link);
           publish();
           timer = setTimeout(() => void end("expired"), Math.max(0, expiresAt - epochNow()));
           await record(data, prior ? "replaced" : "generated", ctx);
-          if (!link.eligible()) throw forbidden("Recovery link no longer available.");
+          if (!link.eligible()) throw forbidden(messages("linkUnavailable"), { message: messages.message("linkUnavailable") });
           return { url: origin + SIGN_IN_PREFIX + PROVIDER + "/#" + id + "." + secret, expiresAt, id };
         } catch (error) {
           if (!remove(link)) link.close();
@@ -154,7 +154,7 @@ export default defineFacet((host) => {
       },
       revoke: async ({ revoker, id, person }, ctx) => {
         const link = links.get(person);
-        if (!link || link.data.id !== id) throw invalid("args", "This link is no longer active.");
+        if (!link || link.data.id !== id) throw invalid("args", messages("inactive"), { message: messages.message("inactive") });
         remove(link);
         await record(link.data, "revoked", ctx, revoker);
         return null;
@@ -187,7 +187,8 @@ export default defineFacet((host) => {
           }
           issued = await sessions.issue({
             person, name: named.name, provider: PROVIDER, subject: person,
-            label: "Recovery link", kind: "browser",
+            // Let Roam render the browser label and the recovery provider in the viewer's language.
+            label: "", kind: "browser",
           }, ctx);
           if (!await people.named({ person }, ctx) || !link.eligible()) {
             await record(data, "invalidated", ctx);
@@ -213,7 +214,7 @@ export default defineFacet((host) => {
   });
 
   host.serve(Recovery, (_params, principal, _admitted, self) => {
-    if (principal.kind !== "person") throw forbidden("People only.");
+    if (principal.kind !== "person") throw forbidden(messages("peopleOnly"), { message: messages.message("peopleOnly") });
     const links = self.get(Links, {});
     const router = self.registry(Http);
     const addresses = self.registry(PublicAddresses);
@@ -222,7 +223,7 @@ export default defineFacet((host) => {
       overview: links.overview,
       mint: ({ person, origin }, ctx) => {
         const hosted = addresses.value.find((address) => address.kind === "host")?.origin;
-        if (ctx.admittedOrigin && ctx.admittedOrigin !== origin) throw invalid("args", "Wrong recovery origin.");
+        if (ctx.admittedOrigin && ctx.admittedOrigin !== origin) throw invalid("args", messages("wrongOrigin"), { message: messages.message("wrongOrigin") });
         const at = linkOrigin(origin, router.value.hosts, hosted);
         return links.generate({ issuer, person, origin: at }, ctx);
       },
@@ -240,7 +241,7 @@ export default defineFacet((host) => {
       title: messages.message("recovery"),
       routes: {
         "GET /": async (request) => ({
-          kind: "html", body: confirmation(request.nonce), headers: { "Cache-Control": "no-store" },
+          kind: "html", body: confirmation(request.nonce, request.headers.get("accept-language")), headers: { "Cache-Control": "no-store" },
         }),
         "POST /": async (request, ctx) => {
           const refused = { kind: "json", status: 403, value: { refused: true } } as const;
