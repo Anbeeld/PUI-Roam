@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
 import { cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
-import { join, resolve } from 'node:path';
+import { join, normalize, resolve } from 'node:path';
 import test from 'node:test';
 import { pathToFileURL } from 'node:url';
 import { applyBranding, applyRules, restoreBranding, verifyBranding } from '../scripts/branding.js';
@@ -54,7 +54,7 @@ const CATALOGS = [
   ...['de', 'es', 'fr', 'ja', 'ko', 'zh-Hans', 'zh-Hant'].flatMap(locale =>
     ['home', 'onboarding'].map(name => `plugins/translations/catalogs/${locale}/${name}.ts`)),
 ];
-const ROLE_FILES = new Set([...approvalTargets, ...grantTargets, ...roleRequestTargets, ...roleUiTargets].map(target => target.rel));
+const ROLE_FILES = new Set([...approvalTargets, ...grantTargets, ...roleRequestTargets, ...roleUiTargets].map(target => normalize(target.rel)));
 const PROJECT_FILES = [...projectPolicyTargets, ...projectIdentityTargets, ...projectWebTargets].map(target => target.rel);
 const APP_FILES = [
   ...translationTargets, ...appRoleManagementTargets, ...appRegistryTargets, ...appRoleTargets, ...appGateTargets, ...appRoleUiTargets,
@@ -74,7 +74,7 @@ const PATCHED = [...new Set([
   ...PROFILE_FILES, 'plugins/subagents/worker.ts', 'plugins/subagents/tasks.ts',
   ...visibilityTargets.map(target => target.rel), ...ROLE_FILES, ...PROJECT_FILES, ...APP_FILES, ...MARK_FILES,
   INTRO, HERO_CSS, ...CANVASES, ...CATALOGS, FIGURES, PROVIDERS,
-])];
+].map(normalize))];
 
 function upstream(rel) {
   const file = resolve(import.meta.dirname, '../node_modules/@earendil-works/pi-roam', rel);

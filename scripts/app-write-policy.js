@@ -172,7 +172,8 @@ async function puiRootPermission(tx,t,pi,caller,{parent,workspace,to},permission
     refusal: permission.refusal,
   };
 }
-both('store', oldRoot, String(puiRootPermission), oldRoot.replace('pathOf(', 'pathOf2('),
-  String(puiRootPermission).replace('pathOf(', 'pathOf2('));
+const rootFn = String(puiRootPermission).replace(/\r\n/g, '\n');
+both('store', oldRoot, rootFn, oldRoot.replace('pathOf(', 'pathOf2('),
+  rootFn.replace('pathOf(', 'pathOf2('));
 
 export const appWritePolicyTargets = [...targets.values()];

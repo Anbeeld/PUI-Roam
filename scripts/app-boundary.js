@@ -79,7 +79,7 @@ async function puiRootPermission(tx,t,pi,caller,{parent,workspace},permission) {
     refusal: permission.refusal,
   };
 }
-const helper = String(puiRootPermission) + "\nfunction madeOf(";
+const helper = String(puiRootPermission).replace(/\r\n/g, "\n") + "\nfunction madeOf(";
 both("store", "function madeOf(", helper, "function madeOf(", helper.replace("pathOf(", "pathOf2("));
 const gate = "await puiRootPermission(tx,t,world.pi,caller,args,permission)";
 for (const method of ["archive", "restore"]) {

@@ -19,7 +19,7 @@ const read = rel => {
   return readFileSync(existsSync(path + '.pui-original') ? path + '.pui-original' : path, 'utf8');
 };
 for (const { rel, rules } of [...approvalTargets, ...grantTargets, ...roleRequestTargets, ...roleUiTargets, ...projectPolicyTargets, ...projectIdentityTargets]) {
-  if (!rel.includes('plugins') && !rel.startsWith('dist/src/')) continue;
+  if (!rel.includes('plugins') && !rel.replace(/\\/g, '/').startsWith('dist/src/')) continue;
   const url = pathToFileURL(resolve(root, rel)).href;
   paths.set(url, applyRules(paths.get(url) ?? read(rel), rel, rules));
 }

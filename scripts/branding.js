@@ -1,5 +1,5 @@
 import { copyFileSync, lstatSync, readFileSync, renameSync, rmSync, writeFileSync } from 'node:fs';
-import { join } from 'node:path';
+import { join, normalize } from 'node:path';
 import { approvalMainRules, approvalTargets } from './approval-routing.js';
 import { visibilityTargets } from './model-visibility.js';
 import { grantTargets } from './role-grants.js';
@@ -295,8 +295,9 @@ function textTargets(root) {
   // rules together from one pristine backup, including on upgrades.
   const byFile = new Map();
   for (const { rel, rules = [] } of targets) {
-    if (!byFile.has(rel)) byFile.set(rel, { rel, rules: [] });
-    byFile.get(rel).rules.push(...rules);
+    const key = normalize(rel);
+    if (!byFile.has(key)) byFile.set(key, { rel: key, rules: [] });
+    byFile.get(key).rules.push(...rules);
   }
   return [...byFile.values()];
 }
